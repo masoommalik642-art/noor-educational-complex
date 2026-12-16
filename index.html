@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NOOR EDUCATIONAL COMPLEX - Attendance Management System</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Top Blue Header (Number show nahi hoga) -->
+  <header class="top-header">
+    <div class="brand-area">
+      <img src="logo.png" alt="Noor Educational Complex Logo" class="school-logo" onerror="this.style.display='none'" />
+      <div>
+        <h1>NOOR EDUCATIONAL COMPLEX</h1>
+        <p>Attendance Management System</p>
+      </div>
+    </div>
+    <div class="admin-area">
+      <span>Admin: <strong>admin</strong></span>
+      <a href="#" id="logoutBtn" class="logout-link">Logout</a>
+    </div>
+  </header>
+
+  <!-- Horizontal Navigation Bar -->
+  <nav class="sub-nav">
+    <a href="#" class="nav-link active" data-tab="dashboard">Dashboard</a>
+    <a href="#" class="nav-link" data-tab="students">Students</a>
+    <a href="#" class="nav-link" data-tab="classes">Classes</a>
+    <a href="#" class="nav-link" data-tab="attendance">Daily Attendance</a>
+    <a href="#" class="nav-link" data-tab="sms-previews">SMS Previews</a>
+    <a href="#" class="nav-link" data-tab="reports">Reports</a>
+  </nav>
+
+  <!-- Main Content Container -->
+  <main class="container">
+    <!-- 1. DASHBOARD -->
+    <section id="dashboard" class="tab-panel active">
+      <div class="page-head">
+        <h2>Dashboard</h2>
+        <p id="overviewSubtext">Today's school attendance overview</p>
+      </div>
+
+      <div class="cards-row">
+        <div class="summary-card card-blue">
+          <span>Total Students</span>
+          <strong id="countTotalStudents">0</strong>
+        </div>
+        <div class="summary-card card-white-blue">
+          <span>Present Today</span>
+          <strong id="countPresent">0</strong>
+        </div>
+        <div class="summary-card card-red">
+          <span>Absent Today</span>
+          <strong id="countAbsent">0</strong>
+        </div>
+        <div class="summary-card card-blue-soft">
+          <span>Left Students</span>
+          <strong id="countLeft">0</strong>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Quick Actions</h3>
+        <div class="actions-row">
+          <button type="button" class="btn-primary" onclick="openTab('students')">Add Students</button>
+          <button type="button" class="btn-secondary" onclick="openTab('attendance')">Mark Attendance</button>
+          <button type="button" class="btn-secondary" onclick="openTab('reports')">View Reports</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. STUDENTS -->
+    <section id="students" class="tab-panel">
+      <div class="page-head">
+        <h2>Students Management</h2>
+        <p>Add students with Family Code, mark Left, or Delete</p>
+      </div>
+
+      <div class="panel-box">
+        <h3>Add Student</h3>
+        <form id="addStudentForm" class="form-grid">
+          <input type="text" id="stuRoll" placeholder="Roll No (e.g. 101)" required />
+          <input type="text" id="stuFamilyCode" placeholder="Family Code (Optional)" />
+          <input type="text" id="stuName" placeholder="Student Name" required />
+          <input type="text" id="stuFather" placeholder="Father Name" required />
+          <select id="stuClassSelect" required style="padding:9px 12px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;background:#fff;">
+            <option value="">Select Class / Section</option>
+          </select>
+          <input type="tel" id="stuPhone" placeholder="Parent SMS Number (03XXXXXXXXX)" required />
+          <button type="submit" class="btn-primary">Add Student</button>
+        </form>
+      </div>
+
+      <div class="panel-box">
+        <h3>Active Students</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Roll No</th>
+                <th>Family Code</th>
+                <th>Student Name</th>
+                <th>Father Name</th>
+                <th>Class / Section</th>
+                <th>Parent SMS</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="activeStudentsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Left Students</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Roll No</th>
+                <th>Family Code</th>
+                <th>Student Name</th>
+                <th>Father Name</th>
+                <th>Class / Section</th>
+                <th>Parent SMS</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="leftStudentsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. CLASSES (Screenshot wali style) -->
+    <section id="classes" class="tab-panel">
+      <div class="page-head">
+        <h2>Classes Management</h2>
+      </div>
+
+      <div class="panel-box">
+        <h3>Add Class / Section</h3>
+        <form id="addClassForm" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+          <div>
+            <label for="classNameInput" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Class Name</label>
+            <input type="text" id="classNameInput" placeholder="e.g. Class 1" required style="width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;" />
+          </div>
+          <div>
+            <label for="sectionNameInput" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Section</label>
+            <input type="text" id="sectionNameInput" placeholder="e.g. A" required style="width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;" />
+          </div>
+          <div style="grid-column:1 / -1;">
+            <button type="submit" class="btn-primary">Add Class</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel-box">
+        <h3>Available Classes</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Class</th>
+                <th>Section</th>
+                <th>Students</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="availableClassesTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. DAILY ATTENDANCE (Screenshot wali style) -->
+    <section id="attendance" class="tab-panel">
+      <div class="page-head">
+        <h2>Daily Attendance</h2>
+      </div>
+
+      <div class="panel-box">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-bottom:14px;">
+          <div>
+            <label for="attDateInput" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Date</label>
+            <input type="date" id="attDateInput" style="width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;" />
+          </div>
+          <div>
+            <label for="attClassSelect" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Class / Section</label>
+            <select id="attClassSelect" style="width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;background:#fff;"></select>
+          </div>
+        </div>
+        <button type="button" id="loadStudentsBtn" class="btn-primary">Load Students</button>
+      </div>
+
+      <div class="panel-box">
+        <h3 id="markStudentsHeading">Mark Students · 0 students</h3>
+        <div id="markStudentsArea">
+          <p style="font-size:13px;color:#64748b;">No students in this class yet. Add students first.</p>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Finalize Day &amp; Create Family SMS Previews</h3>
+        <p style="font-size:13px;color:#64748b;margin-bottom:14px;">
+          Only finalize after attendance is saved for every active student. Prepares SIM SMS previews (WhatsApp not used).
+        </p>
+        <button type="button" id="finalizeDayBtn" class="btn-primary">Finalize Day</button>
+      </div>
+    </section>
+
+    <!-- 5. SMS PREVIEWS (SIM ONLY) -->
+    <section id="sms-previews" class="tab-panel">
+      <div class="page-head">
+        <h2>SMS Previews</h2>
+        <p>SIM SMS previews (WhatsApp is not used)</p>
+      </div>
+
+      <div class="panel-box">
+        <h3>Family SIM SMS Previews</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Family / Student</th>
+                <th>Parent Number</th>
+                <th>Message Preview</th>
+                <th>SIM SMS</th>
+              </tr>
+            </thead>
+            <tbody id="smsPreviewsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. REPORTS -->
+    <section id="reports" class="tab-panel">
+      <div class="page-head">
+        <h2>Reports</h2>
+        <p>Attendance and student summary</p>
+      </div>
+      <div class="panel-box" id="reportBox"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
