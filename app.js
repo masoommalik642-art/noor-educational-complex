@@ -1,5 +1,10 @@
-const SIM_SMS_LINE = "0325-9982860"; // Backend SIM identifier (screen par show nahi hoga)
+const SIM_SMS_LINE = "0325-9982860"; // SIM SMS line (WhatsApp bilkul nahi)
 const DB_STORAGE_KEY = "nec_classes_attendance_2026_v1";
+const STATE_DOC_ID = "noor_ed_complex_v1";
+
+// Noor Educational Complex — Supabase Cloud Sync Credentials
+const SUPABASE_URL = "https://fkkpbavlhldscahzubam.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_fyVfDq_1TpCb--5K_pke3g_WSFaU4CW";
 
 let store = JSON.parse(localStorage.getItem(DB_STORAGE_KEY)) || {
   classes: [
@@ -8,9 +13,70 @@ let store = JSON.parse(localStorage.getItem(DB_STORAGE_KEY)) || {
     { id: "c3", name: "Class 1", section: "A" }
   ],
   students: [],
-  attendance: {}, // { "YYYY-MM-DD": { studentId: "Present" | "Absent" } }
+  attendance: {},
   smsPreviews: []
 };
+
+function hasSupabaseConfig() {
+  return (
+    SUPABASE_URL.startsWith("https://") &&
+    SUPABASE_ANON_KEY.length > 15
+  );
+}
+
+async function pullFromCloud() {
+  if (!hasSupabaseConfig()) return;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/school_system_state?id=eq.${encodeURIComponent(STATE_DOC_ID)}&select=payload`,
+      {
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`
+        }
+      }
+    );
+    if (!res.ok) return;
+    const rows = await res.json();
+    if (Array.isArray(rows) && rows.length && rows[0].payload) {
+      const p = rows[0].payload;
+      store = {
+        classes: Array.isArray(p.classes) ? p.classes : [],
+        students: Array.isArray(p.students) ? p.students : [],
+        attendance: p.attendance && typeof p.attendance === "object" ? p.attendance : {},
+        smsPreviews: Array.isArray(p.smsPreviews) ? p.smsPreviews : []
+      };
+      localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(store));
+      renderAll();
+    }
+  } catch (err) {
+    // Offline ya network issue ho to local data chalta rahega
+  }
+}
+
+async function pushToCloud() {
+  if (!hasSupabaseConfig()) return;
+  try {
+    await fetch(
+      `${SUPABASE_URL}/rest/v1/school_system_state?id=eq.${encodeURIComponent(STATE_DOC_ID)}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          Prefer: "return=minimal"
+        },
+        body: JSON.stringify({
+          payload: store,
+          updated_at: new Date().toISOString()
+        })
+      }
+    );
+  } catch (err) {
+    // Local storage mein already save ho chuka hai
+  }
+}
 
 function getTodayIso() {
   return new Date().toISOString().split("T")[0];
@@ -19,6 +85,7 @@ function getTodayIso() {
 function saveStore() {
   localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(store));
   renderAll();
+  pushToCloud();
 }
 
 // Sirf SIM SMS trigger karega (WhatsApp bilkul nahi)
@@ -109,7 +176,6 @@ function deleteStudent(studentId) {
 
 // Load Students in Daily Attendance
 let currentlyLoadedClass = "";
-let currentlyLoadedDate = getTodayIso();
 
 function renderLoadedAttendanceList() {
   const dateVal = attDateInput.value || getTodayIso();
@@ -173,7 +239,6 @@ function saveStudentAttendance(dateVal, studentId, statusVal) {
 }
 
 document.getElementById("loadStudentsBtn").addEventListener("click", () => {
-  currentlyLoadedDate = attDateInput.value || getTodayIso();
   currentlyLoadedClass = document.getElementById("attClassSelect").value;
   renderLoadedAttendanceList();
 });
@@ -224,13 +289,11 @@ function renderAll() {
     if (todayMap[s.id] === "Absent") absentCount++;
   });
 
-  // Dashboard counts
   document.getElementById("countTotalStudents").textContent = activeStudents.length;
   document.getElementById("countPresent").textContent = presentCount;
   document.getElementById("countAbsent").textContent = absentCount;
   document.getElementById("countLeft").textContent = leftStudents.length;
 
-  // Class dropdowns (Students tab + Daily Attendance tab)
   const stuClassSelect = document.getElementById("stuClassSelect");
   const attClassSelect = document.getElementById("attClassSelect");
   const prevAttVal = attClassSelect.value;
@@ -249,7 +312,6 @@ function renderAll() {
     currentlyLoadedClass = attClassSelect.value;
   }
 
-  // Available Classes Table
   document.getElementById("availableClassesTbody").innerHTML = store.classes.length
     ? store.classes.map((c) => {
       const fullLabel = `${c.name} ${c.section}`;
@@ -265,7 +327,6 @@ function renderAll() {
     }).join("")
     : `<tr><td colspan="4">Koi class add nahi hui.</td></tr>`;
 
-  // Active Students Table
   document.getElementById("activeStudentsTbody").innerHTML = activeStudents.length
     ? activeStudents.map((s, idx) => `
       <tr>
@@ -284,7 +345,6 @@ function renderAll() {
     `).join("")
     : `<tr><td colspan="8">Koi active student nahi hai.</td></tr>`;
 
-  // Left Students Table
   document.getElementById("leftStudentsTbody").innerHTML = leftStudents.length
     ? leftStudents.map((s, idx) => `
       <tr>
@@ -303,7 +363,6 @@ function renderAll() {
     `).join("")
     : `<tr><td colspan="8">Koi left student nahi hai.</td></tr>`;
 
-  // SMS Previews Table (SIM only)
   document.getElementById("smsPreviewsTbody").innerHTML = store.smsPreviews.length
     ? store.smsPreviews.map((item) => `
       <tr>
@@ -316,7 +375,6 @@ function renderAll() {
     `).join("")
     : `<tr><td colspan="5">Abhi koi SMS preview nahi bana. Daily Attendance mein Finalize Day dabayein.</td></tr>`;
 
-  // Reports Box
   document.getElementById("reportBox").innerHTML = `
     <h3>Noor Educational Complex — Summary (${getTodayIso()})</h3>
     <p style="margin-top:8px;line-height:1.7;">
@@ -332,3 +390,4 @@ function renderAll() {
 }
 
 renderAll();
+pullFromCloud();
