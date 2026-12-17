@@ -9,7 +9,7 @@ const STATE_ROW_ID = "noor_educational_complex_main";
 
 const ADMIN_CREDENTIALS = {
   email: "admin@noorschool.edu.pk",
-  password: "NEc@1214"
+  password: "NEC@1214"
 };
 
 const TEACHER_CREDENTIALS = {
@@ -385,7 +385,7 @@ function renderStudentsSummary(classFilter, familyQuery) {
 
   const allStudents = store.students;
   const scoped = allStudents.filter((s) => {
-    const classMatch = classFilter === "ALL" || s.classId === classFilter;
+    const classMatch = familyQuery ? true : classFilter === "ALL" || s.classId === classFilter;
     const famMatch =
       !familyQuery ||
       String(s.familyCode || "").toLowerCase().includes(familyQuery.toLowerCase());
@@ -411,7 +411,7 @@ function renderStudentsSummary(classFilter, familyQuery) {
   const familyBanner = familyQuery
     ? `
       <div class="stat-box" style="grid-column: 1 / -1; border-color: #1e3a8a; background: #eff6ff;">
-        <small style="color: #1e3a8a;">Family Code Search Result for "${familyQuery}"</small>
+        <small style="color: #1e3a8a;">Family Code Full Record Search: "${familyQuery}"</small>
         <div style="margin-top:4px; font-size:15px; font-weight:700; color:#0f172a;">
           Total Students Found: ${scoped.length} (Active: ${activeCount}, Left: ${leftCount})
         </div>
@@ -451,13 +451,13 @@ function renderStudents() {
   renderStudentsSummary(classFilter, familyQuery);
 
   const filtered = store.students.filter((s) => {
-    const classMatch = classFilter === "ALL" || s.classId === classFilter;
-    // When searching a specific family code, show all matching family members across statuses unless narrowed
-    const statusMatch = familyQuery ? true : statusFilter === "All" || s.status === statusFilter;
     const famMatch =
       !familyQuery ||
       String(s.familyCode || "").toLowerCase().includes(familyQuery.toLowerCase());
-    return classMatch && statusMatch && famMatch;
+    if (familyQuery) return famMatch;
+    const classMatch = classFilter === "ALL" || s.classId === classFilter;
+    const statusMatch = statusFilter === "All" || s.status === statusFilter;
+    return classMatch && statusMatch;
   });
 
   const container = document.getElementById("studentsList");
