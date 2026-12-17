@@ -12,6 +12,11 @@ const ADMIN_CREDENTIALS = {
   password: "ChangeMe@123"
 };
 
+const TEACHER_CREDENTIALS = {
+  email: "teacher@noorschool.edu.pk",
+  password: "Teacher@123"
+};
+
 let currentRole = null;
 
 let store = JSON.parse(localStorage.getItem(DB_STORAGE_KEY)) || {
@@ -89,7 +94,7 @@ function applyRolePermissions() {
   const admin = isAdmin();
   const badge = document.getElementById("roleBadge");
   if (badge) {
-    badge.textContent = admin ? "Admin (Full Access)" : "Teacher / Staff (Attendance & SMS Only)";
+    badge.textContent = admin ? "Admin (Full Access)" : "Teacher (Attendance & SMS Only)";
     badge.className = `role-badge ${admin ? "role-admin" : "role-staff"}`;
   }
   document.querySelectorAll(".admin-only").forEach((el) => {
@@ -133,8 +138,15 @@ function setupAuth() {
       errorEl.textContent = "";
       sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ role: "admin", email }));
       showLoginOrApp();
+    } else if (
+      email === TEACHER_CREDENTIALS.email.toLowerCase() &&
+      password === TEACHER_CREDENTIALS.password
+    ) {
+      errorEl.textContent = "";
+      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ role: "staff", email }));
+      showLoginOrApp();
     } else {
-      errorEl.textContent = "Invalid admin email or password.";
+      errorEl.textContent = "Invalid email or password.";
     }
   });
 
@@ -211,7 +223,7 @@ function renderAttendance() {
 
   const container = document.getElementById("attendanceList");
   if (activeStudents.length === 0) {
-    container.innerHTML = "<p>No active students found for this selection.</p>";
+    container.innerHTML = "<div class='card'><p>No active students found for this selection.</p></div>";
     return;
   }
 
@@ -254,7 +266,7 @@ function renderStudents() {
 
   const container = document.getElementById("studentsList");
   if (filtered.length === 0) {
-    container.innerHTML = "<p>No students match the selected filter.</p>";
+    container.innerHTML = "<div class='card'><p>No students match the selected filter.</p></div>";
     return;
   }
 
@@ -341,7 +353,7 @@ window.deleteClass = async function (classId) {
 function renderSmsPreviews() {
   const container = document.getElementById("smsList");
   if (!store.smsPreviews || store.smsPreviews.length === 0) {
-    container.innerHTML = "<p>No SMS previews generated yet.</p>";
+    container.innerHTML = "<div class='card'><p>No SMS previews generated yet.</p></div>";
     return;
   }
 
@@ -354,7 +366,7 @@ function renderSmsPreviews() {
         <div>
           <strong>${item.studentName}</strong> (${item.phone}) — <span>${item.status}</span><br/>
           <small>Sender Line: ${SIM_SMS_LINE} | Date: ${item.date}</small><br/>
-          <p>${item.message}</p>
+          <p style="margin:6px 0 0 0;">${item.message}</p>
         </div>
       </div>
     `
