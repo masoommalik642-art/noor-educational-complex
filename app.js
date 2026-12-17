@@ -1,10 +1,19 @@
-const SIM_SMS_LINE = "0325-9982860"; // SIM SMS line (WhatsApp bilkul nahi)
-const DB_STORAGE_KEY = "nec_classes_attendance_2026_v1";
-const STATE_DOC_ID = "noor_ed_complex_v1";
+const SIM_SMS_LINE = "0325-9982860";
+const DB_STORAGE_KEY = "nec_classes_attendance_2026_v2";
+const SESSION_STORAGE_KEY = "nec_session_auth_2026_v1";
 
-// Noor Educational Complex — Supabase Cloud Sync Credentials
 const SUPABASE_URL = "https://fkkpbavlhldscahzubam.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_fyVfDq_1TpCb--5K_pke3g_WSFaU4CW";
+const SUPABASE_TABLE = "school_system_state";
+const STATE_ROW_ID = "noor_educational_complex_main";
+
+// Change these to your school's Admin Email and Password
+const ADMIN_CREDENTIALS = {
+  email: "admin@noorschool.edu.pk",
+  password: "ChangeMe@123"
+};
+
+let currentRole = null; // "admin" | "staff" | null
 
 let store = JSON.parse(localStorage.getItem(DB_STORAGE_KEY)) || {
   classes: [
@@ -17,377 +26,438 @@ let store = JSON.parse(localStorage.getItem(DB_STORAGE_KEY)) || {
   smsPreviews: []
 };
 
-function hasSupabaseConfig() {
-  return (
-    SUPABASE_URL.startsWith("https://") &&
-    SUPABASE_ANON_KEY.length > 15
-  );
+function isAdmin() {
+  return currentRole === "admin";
+}
+
+function setSyncStatus(text) {
+  const el = document.getElementById("syncStatus");
+  if (el) el.textContent = text;
+}
+
+function saveLocal() {
+  localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(store));
 }
 
 async function pullFromCloud() {
-  if (!hasSupabaseConfig()) return;
   try {
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/school_system_state?id=eq.${encodeURIComponent(STATE_DOC_ID)}&select=payload`,
-      {
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`
-        }
+    setSyncStatus("Syncing...");
+    const url = `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?id=eq.${encodeURIComponent(STATE_ROW_ID)}&select=payload`;
+    const res = await fetch(url, {
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`
       }
-    );
-    if (!res.ok) return;
+    });
+    if (!res.ok) throw new Error(`Pull failed: ${res.status}`);
     const rows = await res.json();
-    if (Array.isArray(rows) && rows.length && rows[0].payload) {
-      const p = rows[0].payload;
-      store = {
-        classes: Array.isArray(p.classes) ? p.classes : [],
-        students: Array.isArray(p.students) ? p.students : [],
-        attendance: p.attendance && typeof p.attendance === "object" ? p.attendance : {},
-        smsPreviews: Array.isArray(p.smsPreviews) ? p.smsPreviews : []
-      };
-      localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(store));
+    if (Array.isArray(rows) && rows.length > 0 && rows[0].payload) {
+      store = rows[0].payload;
+      saveLocal();
       renderAll();
     }
+    setSyncStatus("Cloud Synced");
   } catch (err) {
-    // Offline ya network issue ho to local data chalta rahega
+    console.warn(err);
+    setSyncStatus("Offline / Local");
   }
 }
 
 async function pushToCloud() {
-  if (!hasSupabaseConfig()) return;
+  saveLocal();
   try {
-    await fetch(
-      `${SUPABASE_URL}/rest/v1/school_system_state?id=eq.${encodeURIComponent(STATE_DOC_ID)}`,
-      {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          Prefer: "return=minimal"
-        },
-        body: JSON.stringify({
-          payload: store,
-          updated_at: new Date().toISOString()
-        })
-      }
-    );
+    setSyncStatus("Saving...");
+    const url = `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?on_conflict=id`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=minimal"
+      },
+      body: JSON.stringify([{ id: STATE_ROW_ID, payload: store }])
+    });
+    if (!res.ok) throw new Error(`Push failed: ${res.status}`);
+    setSyncStatus("Cloud Synced");
   } catch (err) {
-    // Local storage mein already save ho chuka hai
+    console.warn(err);
+    setSyncStatus("Saved Locally");
   }
+}
+
+function applyRolePermissions() {
+  const admin = isAdmin();
+  const badge = document.getElementById("roleBadge");
+  if (badge) {
+    badge.textContent = admin ? "Admin (Full Access)" : "Teacher / Staff (Attendance & SMS Only)";
+    badge.className = `role-badge ${admin ? "role-admin" : "role-staff"}`;
+  }
+  document.querySelectorAll(".admin-only").forEach((el) => {
+    el.style.display = admin ? "" : "none";
+  });
+}
+
+function showLoginOrApp() {
+  const savedAuth = JSON.parse(sessionStorage.getItem(SESSION_STORAGE_KEY) || "null");
+  currentRole = savedAuth && savedAuth.role ? savedAuth.role : null;
+
+  const loginScreen = document.getElementById("loginScreen");
+  const appRoot = document.getElementById("appRoot");
+
+  if (!currentRole) {
+    loginScreen.classList.remove("hidden-app");
+    appRoot.classList.add("hidden-app");
+  } else {
+    loginScreen.classList.add("hidden-app");
+    appRoot.classList.remove("hidden-app");
+    applyRolePermissions();
+    renderAll();
+    pullFromCloud();
+  }
+}
+
+function setupAuth() {
+  const form = document.getElementById("loginForm");
+  const errorEl = document.getElementById("loginError");
+  const logoutBtn = document.getElementById("logoutBtn");
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const email = document.getElementById("loginEmail").value.trim().toLowerCase();
+    const password = document.getElementById("loginPassword").value;
+
+    if (
+      email === ADMIN_CREDENTIALS.email.toLowerCase() &&
+      password === ADMIN_CREDENTIALS.password
+    ) {
+      errorEl.textContent = "";
+      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ role: "admin", email }));
+      showLoginOrApp();
+    } else {
+      errorEl.textContent = "Invalid admin email or password.";
+    }
+  });
+
+  logoutBtn.addEventListener("click", () => {
+    sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    currentRole = null;
+    document.getElementById("loginPassword").value = "";
+    showLoginOrApp();
+  });
 }
 
 function getTodayIso() {
   return new Date().toISOString().split("T")[0];
 }
 
-function saveStore() {
-  localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(store));
-  renderAll();
-  pushToCloud();
-}
-
-// Sirf SIM SMS trigger karega (WhatsApp bilkul nahi)
-function triggerSimSms(phone, message) {
-  const digits = (phone || "").replace(/[^0-9+]/g, "");
-  window.location.href = `sms:${digits}?body=${encodeURIComponent(message)}`;
-}
-
-// Date setup
-const attDateInput = document.getElementById("attDateInput");
-if (attDateInput && !attDateInput.value) {
-  attDateInput.value = getTodayIso();
-}
-const overviewSub = document.getElementById("overviewSubtext");
-if (overviewSub) {
-  overviewSub.textContent = `Today's school attendance overview · ${getTodayIso()}`;
-}
-
-// Tabs navigation
-const navLinks = document.querySelectorAll(".nav-link");
-const tabPanels = document.querySelectorAll(".tab-panel");
-
-function openTab(tabName) {
-  navLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("data-tab") === tabName));
-  tabPanels.forEach((p) => p.classList.toggle("active", p.id === tabName));
-}
-
-navLinks.forEach((a) => {
-  a.addEventListener("click", (e) => {
-    e.preventDefault();
-    openTab(a.getAttribute("data-tab"));
-  });
-});
-
-// Add Class / Section
-document.getElementById("addClassForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const cName = document.getElementById("classNameInput").value.trim();
-  const secName = document.getElementById("sectionNameInput").value.trim();
-  if (!cName || !secName) return;
-
-  store.classes.push({
-    id: Date.now().toString(),
-    name: cName,
-    section: secName
-  });
-  e.target.reset();
-  saveStore();
-});
-
-function deleteClass(classId) {
-  store.classes = store.classes.filter((c) => c.id !== classId);
-  saveStore();
-}
-
-// Add Student
-document.getElementById("addStudentForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const classLabel = document.getElementById("stuClassSelect").value;
-  if (!classLabel) return;
-
-  const famVal = document.getElementById("stuFamilyCode").value.trim();
-  store.students.push({
-    id: Date.now().toString(),
-    roll: document.getElementById("stuRoll").value.trim(),
-    familyCode: famVal || "-",
-    name: document.getElementById("stuName").value.trim(),
-    father: document.getElementById("stuFather").value.trim(),
-    classLabel: classLabel,
-    phone: document.getElementById("stuPhone").value.trim(),
-    status: "active"
-  });
-  e.target.reset();
-  saveStore();
-});
-
-function setStudentStatus(studentId, newStatus) {
-  const st = store.students.find((s) => s.id === studentId);
-  if (!st) return;
-  st.status = newStatus;
-  saveStore();
-}
-
-function deleteStudent(studentId) {
-  store.students = store.students.filter((s) => s.id !== studentId);
-  saveStore();
-}
-
-// Load Students in Daily Attendance
-let currentlyLoadedClass = "";
-
-function renderLoadedAttendanceList() {
-  const dateVal = attDateInput.value || getTodayIso();
-  const classVal = currentlyLoadedClass || document.getElementById("attClassSelect").value;
-  const heading = document.getElementById("markStudentsHeading");
-  const area = document.getElementById("markStudentsArea");
-
-  const matching = store.students.filter(
-    (s) => s.status === "active" && s.classLabel === classVal
-  );
-
-  heading.textContent = `Mark Students · ${matching.length} students`;
-
-  if (!matching.length) {
-    area.innerHTML = `<p style="font-size:13px;color:#64748b;">No students in this class yet. Add students first.</p>`;
-    return;
-  }
-
-  const dayMap = store.attendance[dateVal] || {};
-  area.innerHTML = `
-    <div class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Roll No</th>
-            <th>Family Code</th>
-            <th>Student Name</th>
-            <th>Parent SMS</th>
-            <th>Status</th>
-            <th>Mark</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${matching.map((s) => {
-            const st = dayMap[s.id] || "Pending";
-            return `
-              <tr>
-                <td>${s.roll}</td>
-                <td>${s.familyCode}</td>
-                <td><strong>${s.name}</strong></td>
-                <td>${s.phone}</td>
-                <td><strong>${st}</strong></td>
-                <td class="action-cell">
-                  <button type="button" class="btn-sm btn-present" onclick="saveStudentAttendance('${dateVal}','${s.id}','Present')">Present</button>
-                  <button type="button" class="btn-sm btn-absent" onclick="saveStudentAttendance('${dateVal}','${s.id}','Absent')">Absent</button>
-                </td>
-              </tr>
-            `;
-          }).join("")}
-        </tbody>
-      </table>
-    </div>
-  `;
-}
-
-function saveStudentAttendance(dateVal, studentId, statusVal) {
-  if (!store.attendance[dateVal]) store.attendance[dateVal] = {};
-  store.attendance[dateVal][studentId] = statusVal;
-  saveStore();
-  renderLoadedAttendanceList();
-}
-
-document.getElementById("loadStudentsBtn").addEventListener("click", () => {
-  currentlyLoadedClass = document.getElementById("attClassSelect").value;
-  renderLoadedAttendanceList();
-});
-
-// Finalize Day & Create Family SIM SMS Previews
-document.getElementById("finalizeDayBtn").addEventListener("click", () => {
-  const dateVal = attDateInput.value || getTodayIso();
-  const dayMap = store.attendance[dateVal] || {};
-  const active = store.students.filter((s) => s.status === "active");
-
-  if (!active.length) {
-    alert("Koi active student maujood nahi hai.");
-    return;
-  }
-
-  const created = [];
-  active.forEach((s) => {
-    const statusVal = dayMap[s.id] || "Pending";
-    const msg = `Noor Educational Complex: ${s.name} (${s.classLabel}) date ${dateVal} attendance: ${statusVal}.`;
-    created.push({
-      id: `${Date.now()}_${s.id}`,
-      date: dateVal,
-      familyOrName: s.familyCode !== "-" ? `${s.familyCode} (${s.name})` : s.name,
-      phone: s.phone,
-      message: msg
+function setupTabs() {
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(btn.dataset.tab).classList.add("active");
     });
   });
-
-  store.smsPreviews = [...created, ...store.smsPreviews];
-  saveStore();
-  openTab("sms-previews");
-});
-
-document.getElementById("logoutBtn").addEventListener("click", (e) => {
-  e.preventDefault();
-  openTab("dashboard");
-});
-
-function renderAll() {
-  const activeStudents = store.students.filter((s) => s.status === "active");
-  const leftStudents = store.students.filter((s) => s.status === "left");
-  const todayMap = store.attendance[getTodayIso()] || {};
-
-  let presentCount = 0;
-  let absentCount = 0;
-  activeStudents.forEach((s) => {
-    if (todayMap[s.id] === "Present") presentCount++;
-    if (todayMap[s.id] === "Absent") absentCount++;
-  });
-
-  document.getElementById("countTotalStudents").textContent = activeStudents.length;
-  document.getElementById("countPresent").textContent = presentCount;
-  document.getElementById("countAbsent").textContent = absentCount;
-  document.getElementById("countLeft").textContent = leftStudents.length;
-
-  const stuClassSelect = document.getElementById("stuClassSelect");
-  const attClassSelect = document.getElementById("attClassSelect");
-  const prevAttVal = attClassSelect.value;
-
-  const classOptionsHtml = store.classes.map((c) => {
-    const label = `${c.name} ${c.section}`;
-    return `<option value="${label}">${label}</option>`;
-  }).join("");
-
-  stuClassSelect.innerHTML = `<option value="">Select Class / Section</option>${classOptionsHtml}`;
-  attClassSelect.innerHTML = classOptionsHtml || `<option value="">No Class Added</option>`;
-  if (prevAttVal && Array.from(attClassSelect.options).some((o) => o.value === prevAttVal)) {
-    attClassSelect.value = prevAttVal;
-  }
-  if (!currentlyLoadedClass && attClassSelect.value) {
-    currentlyLoadedClass = attClassSelect.value;
-  }
-
-  document.getElementById("availableClassesTbody").innerHTML = store.classes.length
-    ? store.classes.map((c) => {
-      const fullLabel = `${c.name} ${c.section}`;
-      const countInClass = activeStudents.filter((s) => s.classLabel === fullLabel).length;
-      return `
-        <tr>
-          <td>${c.name}</td>
-          <td>${c.section}</td>
-          <td>${countInClass}</td>
-          <td><button type="button" class="btn-danger" onclick="deleteClass('${c.id}')">Delete</button></td>
-        </tr>
-      `;
-    }).join("")
-    : `<tr><td colspan="4">Koi class add nahi hui.</td></tr>`;
-
-  document.getElementById("activeStudentsTbody").innerHTML = activeStudents.length
-    ? activeStudents.map((s, idx) => `
-      <tr>
-        <td>${idx + 1}</td>
-        <td>${s.roll}</td>
-        <td>${s.familyCode}</td>
-        <td><strong>${s.name}</strong></td>
-        <td>${s.father}</td>
-        <td>${s.classLabel}</td>
-        <td>${s.phone}</td>
-        <td class="action-cell">
-          <button type="button" class="btn-secondary btn-sm" onclick="setStudentStatus('${s.id}','left')">Left</button>
-          <button type="button" class="btn-danger" onclick="deleteStudent('${s.id}')">Delete</button>
-        </td>
-      </tr>
-    `).join("")
-    : `<tr><td colspan="8">Koi active student nahi hai.</td></tr>`;
-
-  document.getElementById("leftStudentsTbody").innerHTML = leftStudents.length
-    ? leftStudents.map((s, idx) => `
-      <tr>
-        <td>${idx + 1}</td>
-        <td>${s.roll}</td>
-        <td>${s.familyCode}</td>
-        <td><strong>${s.name}</strong></td>
-        <td>${s.father}</td>
-        <td>${s.classLabel}</td>
-        <td>${s.phone}</td>
-        <td class="action-cell">
-          <button type="button" class="btn-primary btn-sm" onclick="setStudentStatus('${s.id}','active')">Re-Admit</button>
-          <button type="button" class="btn-danger" onclick="deleteStudent('${s.id}')">Delete</button>
-        </td>
-      </tr>
-    `).join("")
-    : `<tr><td colspan="8">Koi left student nahi hai.</td></tr>`;
-
-  document.getElementById("smsPreviewsTbody").innerHTML = store.smsPreviews.length
-    ? store.smsPreviews.map((item) => `
-      <tr>
-        <td>${item.date}</td>
-        <td><strong>${item.familyOrName}</strong></td>
-        <td>${item.phone}</td>
-        <td>${item.message}</td>
-        <td><button type="button" class="btn-sm btn-sms" onclick="triggerSimSms('${item.phone}','${item.message.replace(/'/g, "\\'")}')">Send SIM SMS</button></td>
-      </tr>
-    `).join("")
-    : `<tr><td colspan="5">Abhi koi SMS preview nahi bana. Daily Attendance mein Finalize Day dabayein.</td></tr>`;
-
-  document.getElementById("reportBox").innerHTML = `
-    <h3>Noor Educational Complex — Summary (${getTodayIso()})</h3>
-    <p style="margin-top:8px;line-height:1.7;">
-      Total Active Students: <strong>${activeStudents.length}</strong><br/>
-      Present Today: <strong>${presentCount}</strong><br/>
-      Absent Today: <strong>${absentCount}</strong><br/>
-      Left Students: <strong>${leftStudents.length}</strong><br/>
-      Total Classes/Sections: <strong>${store.classes.length}</strong>
-    </p>
-  `;
-
-  renderLoadedAttendanceList();
 }
 
-renderAll();
-pullFromCloud();
+function getClassLabel(classId) {
+  const cls = store.classes.find((c) => c.id === classId);
+  return cls ? `${cls.name} (${cls.section})` : "Unassigned";
+}
+
+function renderClassSelects() {
+  const selects = [
+    document.getElementById("attendanceClassFilter"),
+    document.getElementById("studentClassSelect"),
+    document.getElementById("studentClassFilter")
+  ];
+
+  selects.forEach((sel, idx) => {
+    if (!sel) return;
+    const prevVal = sel.value;
+    sel.innerHTML = "";
+    if (idx === 0 || idx === 2) {
+      const allOpt = document.createElement("option");
+      allOpt.value = "ALL";
+      allOpt.textContent = "All Classes";
+      sel.appendChild(allOpt);
+    }
+    store.classes.forEach((c) => {
+      const opt = document.createElement("option");
+      opt.value = c.id;
+      opt.textContent = `${c.name} (${c.section})`;
+      sel.appendChild(opt);
+    });
+    if (prevVal && [...sel.options].some((o) => o.value === prevVal)) {
+      sel.value = prevVal;
+    }
+  });
+}
+
+function renderAttendance() {
+  const dateInput = document.getElementById("attendanceDate");
+  if (!dateInput.value) dateInput.value = getTodayIso();
+  const dateKey = dateInput.value;
+  const classFilter = document.getElementById("attendanceClassFilter").value || "ALL";
+
+  if (!store.attendance[dateKey]) {
+    store.attendance[dateKey] = {};
+  }
+
+  const activeStudents = store.students.filter(
+    (s) => s.status === "Active" && (classFilter === "ALL" || s.classId === classFilter)
+  );
+
+  const container = document.getElementById("attendanceList");
+  if (activeStudents.length === 0) {
+    container.innerHTML = "<p>No active students found for this selection.</p>";
+    return;
+  }
+
+  container.innerHTML = activeStudents
+    .map((s) => {
+      const currentStatus = store.attendance[dateKey][s.id] || "Present";
+      return `
+        <div class="row-card">
+          <div>
+            <strong>${s.name}</strong> <small>(${getClassLabel(s.classId)})</small><br/>
+            <small>Guardian: ${s.guardianPhone}</small>
+          </div>
+          <div>
+            <button type="button" class="btn ${currentStatus === "Present" ? "primary" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Present')">Present</button>
+            <button type="button" class="btn ${currentStatus === "Absent" ? "danger" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Absent')">Absent</button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+window.markAttendance = async function (dateKey, studentId, status) {
+  if (!store.attendance[dateKey]) store.attendance[dateKey] = {};
+  store.attendance[dateKey][studentId] = status;
+  renderAttendance();
+  await pushToCloud();
+};
+
+function renderStudents() {
+  const classFilter = document.getElementById("studentClassFilter").value || "ALL";
+  const statusFilter = document.getElementById("studentStatusFilter").value || "Active";
+  const admin = isAdmin();
+
+  const filtered = store.students.filter((s) => {
+    const classMatch = classFilter === "ALL" || s.classId === classFilter;
+    const statusMatch = statusFilter === "All" || s.status === statusFilter;
+    return classMatch && statusMatch;
+  });
+
+  const container = document.getElementById("studentsList");
+  if (filtered.length === 0) {
+    container.innerHTML = "<p>No students match the selected filter.</p>";
+    return;
+  }
+
+  container.innerHTML = filtered
+    .map((s) => {
+      let actionsHtml = `<span class="muted">Admin only</span>`;
+      if (admin) {
+        const statusBtn =
+          s.status === "Active"
+            ? `<button type="button" class="btn" onclick="setStudentStatus('${s.id}', 'Left')">Mark Left</button>`
+            : `<button type="button" class="btn primary" onclick="setStudentStatus('${s.id}', 'Active')">Re-admit</button>`;
+        const delBtn = `<button type="button" class="btn danger" onclick="deleteStudent('${s.id}')">Delete</button>`;
+        actionsHtml = `${statusBtn} ${delBtn}`;
+      }
+
+      return `
+        <div class="row-card">
+          <div>
+            <strong>${s.name}</strong> — <span>${s.status}</span><br/>
+            <small>${getClassLabel(s.classId)} | Guardian: ${s.guardianPhone}</small>
+          </div>
+          <div>${actionsHtml}</div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+window.setStudentStatus = async function (studentId, nextStatus) {
+  if (!isAdmin()) {
+    alert("Only Admin can mark students Left or Re-admit.");
+    return;
+  }
+  const student = store.students.find((s) => s.id === studentId);
+  if (!student) return;
+  student.status = nextStatus;
+  renderAll();
+  await pushToCloud();
+};
+
+window.deleteStudent = async function (studentId) {
+  if (!isAdmin()) {
+    alert("Only Admin can delete students.");
+    return;
+  }
+  if (!confirm("Permanently delete this student record?")) return;
+  store.students = store.students.filter((s) => s.id !== studentId);
+  renderAll();
+  await pushToCloud();
+};
+
+function renderClasses() {
+  const admin = isAdmin();
+  const container = document.getElementById("classesList");
+  container.innerHTML = store.classes
+    .map(
+      (c) => `
+      <div class="row-card">
+        <div><strong>${c.name}</strong> — Section ${c.section}</div>
+        <div>
+          ${
+            admin
+              ? `<button type="button" class="btn danger" onclick="deleteClass('${c.id}')">Remove</button>`
+              : `<span class="muted">Admin only</span>`
+          }
+        </div>
+      </div>
+    `
+    )
+    .join("");
+}
+
+window.deleteClass = async function (classId) {
+  if (!isAdmin()) {
+    alert("Only Admin can remove classes.");
+    return;
+  }
+  if (!confirm("Remove this class?")) return;
+  store.classes = store.classes.filter((c) => c.id !== classId);
+  renderAll();
+  await pushToCloud();
+};
+
+function renderSmsPreviews() {
+  const container = document.getElementById("smsList");
+  if (!store.smsPreviews || store.smsPreviews.length === 0) {
+    container.innerHTML = "<p>No SMS previews generated yet.</p>";
+    return;
+  }
+
+  container.innerHTML = store.smsPreviews
+    .slice()
+    .reverse()
+    .map(
+      (item) => `
+      <div class="row-card">
+        <div>
+          <strong>${item.studentName}</strong> (${item.phone}) — <span>${item.status}</span><br/>
+          <small>Sender Line: ${SIM_SMS_LINE} | Date: ${item.date}</small><br/>
+          <p>${item.message}</p>
+        </div>
+      </div>
+    `
+    )
+    .join("");
+}
+
+function setupForms() {
+  document.getElementById("addStudentForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!isAdmin()) {
+      alert("Only Admin can add students.");
+      return;
+    }
+    const name = document.getElementById("studentName").value.trim();
+    const guardianPhone = document.getElementById("studentGuardianPhone").value.trim();
+    const classId = document.getElementById("studentClassSelect").value;
+    if (!name || !guardianPhone || !classId) return;
+
+    store.students.push({
+      id: "st_" + Date.now(),
+      name,
+      guardianPhone,
+      classId,
+      status: "Active"
+    });
+    e.target.reset();
+    renderAll();
+    await pushToCloud();
+  });
+
+  document.getElementById("addClassForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!isAdmin()) {
+      alert("Only Admin can add classes.");
+      return;
+    }
+    const name = document.getElementById("className").value.trim();
+    const section = document.getElementById("classSection").value.trim();
+    if (!name || !section) return;
+
+    store.classes.push({
+      id: "c_" + Date.now(),
+      name,
+      section
+    });
+    e.target.reset();
+    renderAll();
+    await pushToCloud();
+  });
+
+  document.getElementById("finalizeDayBtn").addEventListener("click", async () => {
+    const dateKey = document.getElementById("attendanceDate").value || getTodayIso();
+    const dayRecords = store.attendance[dateKey] || {};
+    const activeStudents = store.students.filter((s) => s.status === "Active");
+
+    activeStudents.forEach((s) => {
+      const status = dayRecords[s.id] || "Present";
+      const msg = `Noor Educational Complex: ${s.name} (${getClassLabel(s.classId)}) is marked ${status} on ${dateKey}.`;
+      store.smsPreviews.push({
+        id: "sms_" + Date.now() + "_" + s.id,
+        studentName: s.name,
+        phone: s.guardianPhone,
+        status,
+        date: dateKey,
+        message: msg
+      });
+    });
+
+    renderSmsPreviews();
+    await pushToCloud();
+    alert("Attendance finalized and SMS previews updated.");
+  });
+
+  document.getElementById("clearSmsBtn").addEventListener("click", async () => {
+    if (!isAdmin()) {
+      alert("Only Admin can clear SMS log.");
+      return;
+    }
+    store.smsPreviews = [];
+    renderSmsPreviews();
+    await pushToCloud();
+  });
+
+  document.getElementById("attendanceDate").addEventListener("change", renderAttendance);
+  document.getElementById("attendanceClassFilter").addEventListener("change", renderAttendance);
+  document.getElementById("studentClassFilter").addEventListener("change", renderStudents);
+  document.getElementById("studentStatusFilter").addEventListener("change", renderStudents);
+}
+
+function renderAll() {
+  renderClassSelects();
+  renderAttendance();
+  renderStudents();
+  renderClasses();
+  renderSmsPreviews();
+  applyRolePermissions();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  setupAuth();
+  setupTabs();
+  setupForms();
+  showLoginOrApp();
+});
