@@ -7,13 +7,12 @@ const SUPABASE_ANON_KEY = "sb_publishable_fyVfDq_1TpCb--5K_pke3g_WSFaU4CW";
 const SUPABASE_TABLE = "school_system_state";
 const STATE_ROW_ID = "noor_educational_complex_main";
 
-// Change these to your school's Admin Email and Password
 const ADMIN_CREDENTIALS = {
   email: "admin@noorschool.edu.pk",
   password: "ChangeMe@123"
 };
 
-let currentRole = null; // "admin" | "staff" | null
+let currentRole = null;
 
 let store = JSON.parse(localStorage.getItem(DB_STORAGE_KEY)) || {
   classes: [
