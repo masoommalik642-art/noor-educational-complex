@@ -75,6 +75,16 @@
       background: #dbeafe;
       color: #1e40af;
     }
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .field-group small.field-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #475569;
+    }
   </style>
 </head>
 <body>
@@ -138,10 +148,37 @@
         <div id="adminStudentControls" class="card admin-only">
           <h3>Add New Student (Admin Only)</h3>
           <form id="addStudentForm" class="grid-form">
-            <input id="studentName" type="text" placeholder="Student Name" required />
-            <input id="studentGuardianPhone" type="text" placeholder="Guardian Phone (03XXXXXXXXX)" required />
-            <select id="studentClassSelect" required></select>
-            <button type="submit" class="btn primary">Add Student</button>
+            <div class="field-group">
+              <small class="field-label">Roll No</small>
+              <input id="studentRollNo" type="text" placeholder="e.g. 101" required />
+            </div>
+            <div class="field-group">
+              <small class="field-label">Family Code</small>
+              <input id="studentFamilyCode" type="text" placeholder="e.g. FAM-045" required />
+            </div>
+            <div class="field-group">
+              <small class="field-label">Student Name</small>
+              <input id="studentName" type="text" placeholder="Student Name" required />
+            </div>
+            <div class="field-group">
+              <small class="field-label">Father Name</small>
+              <input id="studentFatherName" type="text" placeholder="Father Name" required />
+            </div>
+            <div class="field-group">
+              <small class="field-label">Guardian Phone</small>
+              <input id="studentGuardianPhone" type="text" placeholder="03XXXXXXXXX" required />
+            </div>
+            <div class="field-group">
+              <small class="field-label">Class / Section</small>
+              <select id="studentClassSelect" required></select>
+            </div>
+            <div class="field-group">
+              <small class="field-label">Admission Date</small>
+              <input id="studentAdmissionDate" type="date" required />
+            </div>
+            <div class="field-group" style="justify-content: flex-end;">
+              <button type="submit" class="btn primary">Add Student</button>
+            </div>
           </form>
         </div>
         <div class="toolbar">
