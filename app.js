@@ -162,6 +162,17 @@ function getTodayIso() {
   return new Date().toISOString().split("T")[0];
 }
 
+function setDefaultDates() {
+  const admInput = document.getElementById("studentAdmissionDate");
+  if (admInput && !admInput.value) {
+    admInput.value = getTodayIso();
+  }
+  const attInput = document.getElementById("attendanceDate");
+  if (attInput && !attInput.value) {
+    attInput.value = getTodayIso();
+  }
+}
+
 function setupTabs() {
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -233,8 +244,8 @@ function renderAttendance() {
       return `
         <div class="row-card">
           <div>
-            <strong>${s.name}</strong> <small>(${getClassLabel(s.classId)})</small><br/>
-            <small>Guardian: ${s.guardianPhone}</small>
+            <strong>Roll #${s.rollNo || "-"} — ${s.name}</strong> <small>(${getClassLabel(s.classId)})</small><br/>
+            <small>Father: ${s.fatherName || "-"} | Family Code: ${s.familyCode || "-"} | Guardian: ${s.guardianPhone}</small>
           </div>
           <div>
             <button type="button" class="btn ${currentStatus === "Present" ? "primary" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Present')">Present</button>
@@ -285,8 +296,9 @@ function renderStudents() {
       return `
         <div class="row-card">
           <div>
-            <strong>${s.name}</strong> — <span>${s.status}</span><br/>
-            <small>${getClassLabel(s.classId)} | Guardian: ${s.guardianPhone}</small>
+            <strong>Roll #${s.rollNo || "-"} — ${s.name}</strong> — <span>${s.status}</span><br/>
+            <small>Father: ${s.fatherName || "-"} | Family Code: ${s.familyCode || "-"} | ${getClassLabel(s.classId)}</small><br/>
+            <small>Guardian: ${s.guardianPhone} | Admission Date: ${s.admissionDate || "-"}</small>
           </div>
           <div>${actionsHtml}</div>
         </div>
@@ -381,19 +393,29 @@ function setupForms() {
       alert("Only Admin can add students.");
       return;
     }
+    const rollNo = document.getElementById("studentRollNo").value.trim();
+    const familyCode = document.getElementById("studentFamilyCode").value.trim();
     const name = document.getElementById("studentName").value.trim();
+    const fatherName = document.getElementById("studentFatherName").value.trim();
     const guardianPhone = document.getElementById("studentGuardianPhone").value.trim();
     const classId = document.getElementById("studentClassSelect").value;
-    if (!name || !guardianPhone || !classId) return;
+    const admissionDate = document.getElementById("studentAdmissionDate").value || getTodayIso();
+
+    if (!rollNo || !familyCode || !name || !fatherName || !guardianPhone || !classId) return;
 
     store.students.push({
       id: "st_" + Date.now(),
+      rollNo,
+      familyCode,
       name,
+      fatherName,
       guardianPhone,
       classId,
+      admissionDate,
       status: "Active"
     });
     e.target.reset();
+    setDefaultDates();
     renderAll();
     await pushToCloud();
   });
@@ -425,7 +447,7 @@ function setupForms() {
 
     activeStudents.forEach((s) => {
       const status = dayRecords[s.id] || "Present";
-      const msg = `Noor Educational Complex: ${s.name} (${getClassLabel(s.classId)}) is marked ${status} on ${dateKey}.`;
+      const msg = `Noor Educational Complex: ${s.name} (Roll #${s.rollNo || "-"}, ${getClassLabel(s.classId)}) is marked ${status} on ${dateKey}.`;
       store.smsPreviews.push({
         id: "sms_" + Date.now() + "_" + s.id,
         studentName: s.name,
@@ -458,6 +480,7 @@ function setupForms() {
 }
 
 function renderAll() {
+  setDefaultDates();
   renderClassSelects();
   renderAttendance();
   renderStudents();
