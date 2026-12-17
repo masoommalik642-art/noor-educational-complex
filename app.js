@@ -408,19 +408,46 @@ function renderStudentsSummary(classFilter, familyQuery) {
     })
     .join("");
 
-  const familyBanner = familyQuery
+  const todayKey = document.getElementById("attendanceDate")?.value || getTodayIso();
+  const dayMap = store.attendance[todayKey] || {};
+
+  const familyRecordsHtml = familyQuery
     ? `
-      <div class="stat-box" style="grid-column: 1 / -1; border-color: #1e3a8a; background: #eff6ff;">
-        <small style="color: #1e3a8a;">Family Code Full Record Search: "${familyQuery}"</small>
-        <div style="margin-top:4px; font-size:15px; font-weight:700; color:#0f172a;">
-          Total Students Found: ${scoped.length} (Active: ${activeCount}, Left: ${leftCount})
-        </div>
+      <div class="stat-box" style="grid-column: 1 / -1; border-color: #1e3a8a; background: #f8fafc;">
+        <small style="color: #1e3a8a; font-size: 13px;">
+          Family Code "${familyQuery}" — Complete Record (${scoped.length} Students: ${activeCount} Active, ${leftCount} Left)
+        </small>
+        ${
+          scoped.length === 0
+            ? `<p style="margin:8px 0 0 0;">Is family code ka koi student nahi mila.</p>`
+            : scoped
+                .map(
+                  (s) => `
+                  <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; margin-top:8px;">
+                    <div style="font-size:14px; font-weight:700; color:#0f172a;">
+                      Name: ${s.name} &nbsp;|&nbsp; Roll No: ${s.rollNo || "-"} &nbsp;|&nbsp; Family Code: ${s.familyCode || "-"}
+                    </div>
+                    <div style="font-size:13px; color:#334155; margin-top:4px;">
+                      <strong>Father Name:</strong> ${s.fatherName || "-"} &nbsp;|&nbsp;
+                      <strong>Class:</strong> ${getClassLabel(s.classId)} &nbsp;|&nbsp;
+                      <strong>Status:</strong> ${s.status} &nbsp;|&nbsp;
+                      <strong>Today Attendance:</strong> ${dayMap[s.id] || "Present"}
+                    </div>
+                    <div style="font-size:13px; color:#475569; margin-top:3px;">
+                      <strong>Guardian Phone:</strong> ${s.guardianPhone || "-"} &nbsp;|&nbsp;
+                      <strong>Admission Date:</strong> ${s.admissionDate || "-"}
+                    </div>
+                  </div>
+                `
+                )
+                .join("")
+        }
       </div>
     `
     : "";
 
   summaryEl.innerHTML = `
-    ${familyBanner}
+    ${familyRecordsHtml}
     <div class="stat-box">
       <small>Active Students</small>
       <strong>${activeCount}</strong>
