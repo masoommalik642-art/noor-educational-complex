@@ -9,12 +9,12 @@ const STATE_ROW_ID = "noor_educational_complex_main";
 
 const ADMIN_CREDENTIALS = {
   email: "admin@noorschool.edu.pk",
-  password: "NEC@1214"
+  password: "NEc@1214"
 };
 
 const TEACHER_CREDENTIALS = {
   email: "teacher@noorschool.edu.pk",
-  password: "Teacher@321"
+  password: "Teacher@1122"
 };
 
 let currentRole = null;
@@ -230,7 +230,6 @@ function buildSmsMessage(student, status, dateKey) {
   return `Noor Educational Complex: ${student.name} (Roll #${student.rollNo || "-"}, ${getClassLabel(student.classId)}) is marked ${status} on ${dateKey}.`;
 }
 
-// Ensures ONLY ONE SMS preview exists per student per date (replaces old status when changed)
 function setSingleSmsPreviewForStudent(student, status, dateKey) {
   if (!Array.isArray(store.smsPreviews)) store.smsPreviews = [];
   store.smsPreviews = store.smsPreviews.filter(
@@ -409,7 +408,19 @@ function renderStudentsSummary(classFilter, familyQuery) {
     })
     .join("");
 
+  const familyBanner = familyQuery
+    ? `
+      <div class="stat-box" style="grid-column: 1 / -1; border-color: #1e3a8a; background: #eff6ff;">
+        <small style="color: #1e3a8a;">Family Code Search Result for "${familyQuery}"</small>
+        <div style="margin-top:4px; font-size:15px; font-weight:700; color:#0f172a;">
+          Total Students Found: ${scoped.length} (Active: ${activeCount}, Left: ${leftCount})
+        </div>
+      </div>
+    `
+    : "";
+
   summaryEl.innerHTML = `
+    ${familyBanner}
     <div class="stat-box">
       <small>Active Students</small>
       <strong>${activeCount}</strong>
@@ -434,12 +445,15 @@ function renderStudents() {
   const statusFilter = document.getElementById("studentStatusFilter").value || "Active";
   const familyQuery = (document.getElementById("familyCodeSearch")?.value || "").trim();
   const admin = isAdmin();
+  const todayKey = document.getElementById("attendanceDate")?.value || getTodayIso();
+  const dayMap = store.attendance[todayKey] || {};
 
   renderStudentsSummary(classFilter, familyQuery);
 
   const filtered = store.students.filter((s) => {
     const classMatch = classFilter === "ALL" || s.classId === classFilter;
-    const statusMatch = statusFilter === "All" || s.status === statusFilter;
+    // When searching a specific family code, show all matching family members across statuses unless narrowed
+    const statusMatch = familyQuery ? true : statusFilter === "All" || s.status === statusFilter;
     const famMatch =
       !familyQuery ||
       String(s.familyCode || "").toLowerCase().includes(familyQuery.toLowerCase());
@@ -464,12 +478,14 @@ function renderStudents() {
         actionsHtml = `${statusBtn} ${delBtn}`;
       }
 
+      const todayAtt = dayMap[s.id] || "Present";
+
       return `
         <div class="row-card">
           <div>
-            <strong>Roll #${s.rollNo || "-"} — ${s.name}</strong> — <span>${s.status}</span><br/>
-            <small>Father: ${s.fatherName || "-"} | Family Code: <strong>${s.familyCode || "-"}</strong> | ${getClassLabel(s.classId)}</small><br/>
-            <small>Guardian: ${s.guardianPhone} | Admission Date: ${s.admissionDate || "-"}</small>
+            <strong>${s.name}</strong> — <span>${s.status}</span> | <small>Today Attendance: <strong>${todayAtt}</strong></small><br/>
+            <small><strong>Roll No:</strong> ${s.rollNo || "-"} | <strong>Family Code:</strong> ${s.familyCode || "-"} | <strong>Class:</strong> ${getClassLabel(s.classId)}</small><br/>
+            <small><strong>Father Name:</strong> ${s.fatherName || "-"} | <strong>Guardian Phone:</strong> ${s.guardianPhone || "-"} | <strong>Admission Date:</strong> ${s.admissionDate || "-"}</small>
           </div>
           <div class="action-btns">${actionsHtml}</div>
         </div>
