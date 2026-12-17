@@ -85,6 +85,87 @@
       font-weight: 600;
       color: #475569;
     }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .stat-box {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .stat-box small {
+      display: block;
+      font-size: 12px;
+      color: #64748b;
+      font-weight: 600;
+    }
+    .stat-box strong {
+      font-size: 22px;
+      color: #0f172a;
+      display: block;
+      margin-top: 4px;
+    }
+    .per-class-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .per-class-item {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      color: #1e293b;
+    }
+    .per-class-item strong {
+      display: block;
+      color: #0f172a;
+      margin-bottom: 4px;
+    }
+    .class-group-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .class-group-title {
+      margin: 0 0 12px 0;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 15px;
+      color: #1e3a8a;
+    }
+    .status-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .status-present {
+      background: #dcfce7;
+      color: #166534;
+    }
+    .status-absent {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+    .status-leave {
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .action-btns {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
   </style>
 </head>
 <body>
@@ -140,6 +221,7 @@
           <label>Class: <select id="attendanceClassFilter"></select></label>
           <button id="finalizeDayBtn" type="button" class="btn primary">Finalize Day</button>
         </div>
+        <div id="attendanceSummary" class="stats-grid"></div>
         <div id="attendanceList"></div>
       </section>
 
@@ -154,7 +236,7 @@
             </div>
             <div class="field-group">
               <small class="field-label">Family Code</small>
-              <input id="studentFamilyCode" type="text" placeholder="e.g. FAM-045" required />
+              <input id="studentFamilyCode" type="text" placeholder="e.g. 003" required />
             </div>
             <div class="field-group">
               <small class="field-label">Student Name</small>
@@ -190,7 +272,12 @@
               <option value="All">All</option>
             </select>
           </label>
+          <label>Family Code:
+            <input id="familyCodeSearch" type="text" placeholder="Search code e.g. 003" />
+          </label>
+          <button id="clearFamilyFilterBtn" type="button" class="btn">Clear Code</button>
         </div>
+        <div id="studentsSummary" class="stats-grid"></div>
         <div id="studentsList"></div>
       </section>
 
@@ -210,6 +297,8 @@
       <!-- SMS Previews Tab -->
       <section id="smsTab" class="tab-panel">
         <div class="toolbar">
+          <label>Date: <input type="date" id="smsDateFilter" /></label>
+          <label>Class: <select id="smsClassFilter"></select></label>
           <button id="clearSmsBtn" type="button" class="btn admin-only">Clear SMS Log</button>
         </div>
         <div id="smsList"></div>
