@@ -9,12 +9,12 @@ const STATE_ROW_ID = "noor_educational_complex_main";
 
 const ADMIN_CREDENTIALS = {
   email: "admin@noorschool.edu.pk",
-  password: "NEC@1214"
+  password: "ChangeMe@123"
 };
 
 const TEACHER_CREDENTIALS = {
   email: "teacher@noorschool.edu.pk",
-  password: "Teacher@321"
+  password: "Teacher@123"
 };
 
 let currentRole = null;
