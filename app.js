@@ -441,7 +441,7 @@ function renderStudentsSummary(classFilter, familyQuery) {
                   (s) => `
                   <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; margin-top:8px;">
                     <div style="font-size:14px; font-weight:700; color:#0f172a;">
-                      Name: ${s.name} &nbsp;\vert{}&nbsp; Roll No:${s.rollNo || "-"} &nbsp;|&nbsp; Family Code: ${s.familyCode || "-"}
+                      Name: ${s.name} &nbsp;|&nbsp; Roll No: ${s.rollNo || "-"} &nbsp;|&nbsp; Family Code: ${s.familyCode || "-"}
                     </div>
                     <div style="font-size:13px; color:#334155; margin-top:4px;">
                       <strong>Father Name:</strong> ${s.fatherName || "-"} &nbsp;|&nbsp;
@@ -720,3 +720,62 @@ function setupForms() {
   document.getElementById("finalizeDayBtn").addEventListener("click", async () => {
     const dateKey = document.getElementById("attendanceDate").value || getTodayIso();
     const classFilter = document.getElementById("attendanceClassFilter").value || "ALL";
+    const dayRecords = store.attendance[dateKey] || {};
+    const activeStudents = store.students.filter(
+      (s) => s.status === "Active" && (classFilter === "ALL" || s.classId === classFilter)
+    );
+
+    activeStudents.forEach((s) => {
+      const status = dayRecords[s.id] || "Present";
+      setSingleSmsPreviewForStudent(s, status, dateKey);
+    });
+
+    const smsDateEl = document.getElementById("smsDateFilter");
+    if (smsDateEl) smsDateEl.value = dateKey;
+
+    renderSmsPreviews();
+    await pushToCloud();
+    alert("Attendance finalized and SMS previews updated.");
+  });
+
+  document.getElementById("clearSmsBtn").addEventListener("click", async () => {
+    if (!isAdmin()) {
+      alert("Only Admin can clear SMS log.");
+      return;
+    }
+    store.smsPreviews = [];
+    renderSmsPreviews();
+    await pushToCloud();
+  });
+
+  document.getElementById("clearFamilyFilterBtn").addEventListener("click", () => {
+    const input = document.getElementById("familyCodeSearch");
+    if (input) input.value = "";
+    renderStudents();
+  });
+
+  document.getElementById("attendanceDate").addEventListener("change", renderAttendance);
+  document.getElementById("attendanceClassFilter").addEventListener("change", renderAttendance);
+  document.getElementById("studentClassFilter").addEventListener("change", renderStudents);
+  document.getElementById("studentStatusFilter").addEventListener("change", renderStudents);
+  document.getElementById("familyCodeSearch").addEventListener("input", renderStudents);
+  document.getElementById("smsDateFilter").addEventListener("change", renderSmsPreviews);
+  document.getElementById("smsClassFilter").addEventListener("change", renderSmsPreviews);
+}
+
+function renderAll() {
+  setDefaultDates();
+  renderClassSelects();
+  renderAttendance();
+  renderStudents();
+  renderClasses();
+  renderSmsPreviews();
+  applyRolePermissions();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  setupAuth();
+  setupTabs();
+  setupForms();
+  showLoginOrApp();
+});
