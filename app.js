@@ -14,7 +14,7 @@ const ADMIN_CREDENTIALS = {
 
 const TEACHER_CREDENTIALS = {
   email: "teacher@noorschool.edu.pk",
-  password: "Teacher@11122"
+  password: "Teacher@1122"
 };
 
 let currentRole = null;
@@ -193,7 +193,7 @@ function setupTabs() {
 
 function getClassLabel(classId) {
   const cls = store.classes.find((c) => c.id === classId);
-  return cls ? `${cls.name} (${cls.section})` : "Unassigned";
+  return cls ? `${cls.name} ${cls.section}` : "Unassigned";
 }
 
 function normalizePhoneForSms(phone) {
@@ -206,19 +206,14 @@ function normalizePhoneForSms(phone) {
 
 function buildSmsIntentUrl(phone, message) {
   const num = normalizePhoneForSms(phone);
-  return `sms:${encodeURIComponent(num)}?body=${encodeURIComponent(message)}`;
-}
-
-function isMobileDevice() {
-  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+  return `sms:${num}?body=${encodeURIComponent(message)}`;
 }
 
 window.copySmsText = function (id) {
   const item = (store.smsPreviews || []).find((x) => x.id === id);
   if (!item) return;
-  const text = `${item.phone}: ${item.message}`;
-  navigator.clipboard?.writeText(text);
-  alert("SMS text copy ho gaya. Phone par paste karke bhej dein.");
+  navigator.clipboard?.writeText(item.message);
+  alert("SMS text copy ho gaya.");
 };
 
 function renderClassSelects() {
@@ -252,7 +247,7 @@ function renderClassSelects() {
 }
 
 function buildSmsMessage(student, status, dateKey) {
-  return `Noor Educational Complex: ${student.name} (Roll #${student.rollNo || "-"}, ${getClassLabel(student.classId)}) is marked ${status} on ${dateKey}.`;
+  return `Noor Educational Complex: ${student.name} (${getClassLabel(student.classId)}) date ${dateKey} attendance: ${status}.`;
 }
 
 function setSingleSmsPreviewForStudent(student, status, dateKey) {
@@ -385,7 +380,7 @@ function renderAttendance() {
             <button type="button" class="btn ${currentStatus === "Present" ? "primary" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Present')">Present</button>
             <button type="button" class="btn ${currentStatus === "Absent" ? "danger" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Absent')">Absent</button>
             <button type="button" class="btn ${currentStatus === "Leave" ? "primary" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Leave')">Leave</button>
-            ${isMobileDevice() ? `<a class="btn" href="${smsUrl}">Send SMS (SIM)</a>` : ""}
+            <a class="btn" href="${smsUrl}">Send SMS (SIM)</a>
           </div>
         </div>
       `;
@@ -625,9 +620,6 @@ function renderSmsPreviews() {
 
   const renderSmsRow = (item) => {
     const smsUrl = buildSmsIntentUrl(item.phone, item.message);
-    const smsActionHtml = isMobileDevice()
-      ? `<a class="btn primary" href="${smsUrl}">Send SMS (SIM)</a>`
-      : `<button type="button" class="btn" onclick="copySmsText('${item.id}')">Copy SMS</button>`;
 
     return `
       <div class="row-card">
@@ -636,7 +628,10 @@ function renderSmsPreviews() {
           <small>Sender Line: ${SIM_SMS_LINE} | Date: ${item.date}</small><br/>
           <p style="margin:6px 0 0 0;">${item.message}</p>
         </div>
-        <div class="action-btns">${smsActionHtml}</div>
+        <div class="action-btns">
+          <a class="btn primary" href="${smsUrl}">Send SMS (SIM)</a>
+          <button type="button" class="btn" onclick="copySmsText('${item.id}')">Copy SMS</button>
+        </div>
       </div>
     `;
   };
