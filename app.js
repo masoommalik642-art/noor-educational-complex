@@ -189,3 +189,534 @@ function setupTabs() {
       document.getElementById(btn.dataset.tab).classList.add("active");
     });
   });
+}
+
+function getClassLabel(classId) {
+  const cls = store.classes.find((c) => c.id === classId);
+  return cls ? `${cls.name} ${cls.section}` : "Unassigned";
+}
+
+function normalizePhoneForSms(phone) {
+  let digits = String(phone || "").replace(/[^\d+]/g, "");
+  if (digits.startsWith("03") && digits.length === 11) {
+    digits = "+92" + digits.slice(1);
+  }
+  return digits;
+}
+
+function buildSmsIntentUrl(phone, message) {
+  const num = normalizePhoneForSms(phone);
+  return `sms:${num}?body=${encodeURIComponent(message)}`;
+}
+
+function renderClassSelects() {
+  const selects = [
+    document.getElementById("attendanceClassFilter"),
+    document.getElementById("studentClassSelect"),
+    document.getElementById("studentClassFilter"),
+    document.getElementById("smsClassFilter")
+  ];
+
+  selects.forEach((sel, idx) => {
+    if (!sel) return;
+    const prevVal = sel.value;
+    sel.innerHTML = "";
+    if (idx === 0 || idx === 2 || idx === 3) {
+      const allOpt = document.createElement("option");
+      allOpt.value = "ALL";
+      allOpt.textContent = "All Classes";
+      sel.appendChild(allOpt);
+    }
+    store.classes.forEach((c) => {
+      const opt = document.createElement("option");
+      opt.value = c.id;
+      opt.textContent = `${c.name} (${c.section})`;
+      sel.appendChild(opt);
+    });
+    if (prevVal && [...sel.options].some((o) => o.value === prevVal)) {
+      sel.value = prevVal;
+    }
+  });
+}
+
+function buildSmsMessage(student, status, dateKey) {
+  return `Noor Educational Complex: ${student.name} (${getClassLabel(student.classId)}) date ${dateKey} attendance: ${status}.`;
+}
+
+function setSingleSmsPreviewForStudent(student, status, dateKey) {
+  if (!Array.isArray(store.smsPreviews)) store.smsPreviews = [];
+  store.smsPreviews = store.smsPreviews.filter(
+    (item) => !(item.studentId === student.id && item.date === dateKey)
+  );
+  store.smsPreviews.push({
+    id: `sms_${dateKey}_${student.id}`,
+    studentId: student.id,
+    classId: student.classId,
+    classLabel: getClassLabel(student.classId),
+    studentName: student.name,
+    rollNo: student.rollNo || "-",
+    phone: student.guardianPhone,
+    status,
+    date: dateKey,
+    message: buildSmsMessage(student, status, dateKey)
+  });
+}
+
+function renderAttendanceSummary(dateKey, classFilter) {
+  const summaryEl = document.getElementById("attendanceSummary");
+  if (!summaryEl) return;
+
+  const dayMap = store.attendance[dateKey] || {};
+  const activeAll = store.students.filter((s) => s.status === "Active");
+  const leftAllCount = store.students.filter((s) => s.status === "Left").length;
+
+  const activeFiltered =
+    classFilter === "ALL" ? activeAll : activeAll.filter((s) => s.classId === classFilter);
+
+  const presentCount = activeFiltered.filter(
+    (s) => (dayMap[s.id] || "Present") === "Present"
+  ).length;
+  const absentCount = activeFiltered.filter(
+    (s) => (dayMap[s.id] || "Present") === "Absent"
+  ).length;
+  const leaveCount = activeFiltered.filter(
+    (s) => (dayMap[s.id] || "Present") === "Leave"
+  ).length;
+
+  const perClassCards = store.classes
+    .map((c) => {
+      const cActive = activeAll.filter((s) => s.classId === c.id);
+      const cPresent = cActive.filter((s) => (dayMap[s.id] || "Present") === "Present").length;
+      const cAbsent = cActive.filter((s) => (dayMap[s.id] || "Present") === "Absent").length;
+      const cLeave = cActive.filter((s) => (dayMap[s.id] || "Present") === "Leave").length;
+      const cLeft = store.students.filter((s) => s.classId === c.id && s.status === "Left").length;
+      return `
+        <div class="per-class-item">
+          <strong>${c.name} (${c.section})</strong>
+          Active: ${cActive.length} | Present: ${cPresent} | Absent: ${cAbsent} | Leave: ${cLeave} | Left: ${cLeft}
+        </div>
+      `;
+    })
+    .join("");
+
+  summaryEl.innerHTML = `
+    <div class="stat-box">
+      <small>Active Students (${classFilter === "ALL" ? "All Classes" : getClassLabel(classFilter)})</small>
+      <strong>${activeFiltered.length}</strong>
+    </div>
+    <div class="stat-box">
+      <small>Present Today</small>
+      <strong>${presentCount}</strong>
+    </div>
+    <div class="stat-box">
+      <small>Absent Today</small>
+      <strong>${absentCount}</strong>
+    </div>
+    <div class="stat-box">
+      <small>Leave Today</small>
+      <strong>${leaveCount}</strong>
+    </div>
+    <div class="stat-box">
+      <small>Left Students (All Classes)</small>
+      <strong>${leftAllCount}</strong>
+    </div>
+    <div class="stat-box" style="grid-column: 1 / -1;">
+      <small>Class-wise Attendance &amp; Left Summary</small>
+      <div class="per-class-grid">${perClassCards || "<p>No classes added yet.</p>"}</div>
+    </div>
+  `;
+}
+
+function renderAttendance() {
+  const dateInput = document.getElementById("attendanceDate");
+  if (!dateInput.value) dateInput.value = getTodayIso();
+  const dateKey = dateInput.value;
+  const classFilter = document.getElementById("attendanceClassFilter").value || "ALL";
+
+  if (!store.attendance[dateKey]) {
+    store.attendance[dateKey] = {};
+  }
+
+  renderAttendanceSummary(dateKey, classFilter);
+
+  const activeStudents = store.students.filter(
+    (s) => s.status === "Active" && (classFilter === "ALL" || s.classId === classFilter)
+  );
+
+  const container = document.getElementById("attendanceList");
+  if (activeStudents.length === 0) {
+    container.innerHTML = "<div class='card'><p>No active students found for this selection.</p></div>";
+    return;
+  }
+
+  container.innerHTML = activeStudents
+    .map((s) => {
+      const currentStatus = store.attendance[dateKey][s.id] || "Present";
+      const badgeClass =
+        currentStatus === "Present"
+          ? "status-present"
+          : currentStatus === "Absent"
+          ? "status-absent"
+          : "status-leave";
+      const smsMsg = buildSmsMessage(s, currentStatus, dateKey);
+      const smsUrl = buildSmsIntentUrl(s.guardianPhone, smsMsg);
+
+      return `
+        <div class="row-card">
+          <div>
+            <strong>Roll #${s.rollNo || "-"} — ${s.name}</strong>
+            <span class="status-pill ${badgeClass}">${currentStatus}</span>
+            <small>(${getClassLabel(s.classId)})</small><br/>
+            <small>Father: ${s.fatherName || "-"} | Family Code: ${s.familyCode || "-"} | Guardian: ${s.guardianPhone}</small>
+          </div>
+          <div class="action-btns">
+            <button type="button" class="btn ${currentStatus === "Present" ? "primary" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Present')">Present</button>
+            <button type="button" class="btn ${currentStatus === "Absent" ? "danger" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Absent')">Absent</button>
+            <button type="button" class="btn ${currentStatus === "Leave" ? "primary" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Leave')">Leave</button>
+            <a class="btn" href="${smsUrl}">Open Messages</a>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+window.markAttendance = async function (dateKey, studentId, status) {
+  if (!store.attendance[dateKey]) store.attendance[dateKey] = {};
+  store.attendance[dateKey][studentId] = status;
+
+  const student = store.students.find((s) => s.id === studentId);
+  if (student) {
+    setSingleSmsPreviewForStudent(student, status, dateKey);
+  }
+
+  renderAttendance();
+  renderSmsPreviews();
+  await pushToCloud();
+};
+
+function renderStudentsSummary(classFilter, familyQuery) {
+  const summaryEl = document.getElementById("studentsSummary");
+  if (!summaryEl) return;
+
+  const allStudents = store.students;
+  const scoped = allStudents.filter((s) => {
+    const classMatch = familyQuery ? true : classFilter === "ALL" || s.classId === classFilter;
+    const famMatch =
+      !familyQuery ||
+      String(s.familyCode || "").toLowerCase().includes(familyQuery.toLowerCase());
+    return classMatch && famMatch;
+  });
+
+  const activeCount = scoped.filter((s) => s.status === "Active").length;
+  const leftCount = scoped.filter((s) => s.status === "Left").length;
+
+  const perClassCards = store.classes
+    .map((c) => {
+      const cActive = allStudents.filter((s) => s.classId === c.id && s.status === "Active").length;
+      const cLeft = allStudents.filter((s) => s.classId === c.id && s.status === "Left").length;
+      return `
+        <div class="per-class-item">
+          <strong>${c.name} (${c.section})</strong>
+          Active: ${cActive} | Left: ${cLeft}
+        </div>
+      `;
+    })
+    .join("");
+
+  const todayKey = document.getElementById("attendanceDate")?.value || getTodayIso();
+  const dayMap = store.attendance[todayKey] || {};
+
+  const familyRecordsHtml = familyQuery
+    ? `
+      <div class="stat-box" style="grid-column: 1 / -1; border-color: #1e3a8a; background: #f8fafc;">
+        <small style="color: #1e3a8a; font-size: 13px;">
+          Family Code "${familyQuery}" — Complete Record (${scoped.length} Students: ${activeCount} Active, ${leftCount} Left)
+        </small>
+        ${
+          scoped.length === 0
+            ? `<p style="margin:8px 0 0 0;">Is family code ka koi student nahi mila.</p>`
+            : scoped
+                .map(
+                  (s) => `
+                  <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; margin-top:8px;">
+                    <div style="font-size:14px; font-weight:700; color:#0f172a;">
+                      Name: ${s.name} &nbsp;\vert{}&nbsp; Roll No:${s.rollNo || "-"} &nbsp;|&nbsp; Family Code: ${s.familyCode || "-"}
+                    </div>
+                    <div style="font-size:13px; color:#334155; margin-top:4px;">
+                      <strong>Father Name:</strong> ${s.fatherName || "-"} &nbsp;|&nbsp;
+                      <strong>Class:</strong> ${getClassLabel(s.classId)} &nbsp;|&nbsp;
+                      <strong>Status:</strong> ${s.status} &nbsp;|&nbsp;
+                      <strong>Today Attendance:</strong> ${dayMap[s.id] || "Present"}
+                    </div>
+                    <div style="font-size:13px; color:#475569; margin-top:3px;">
+                      <strong>Guardian Phone:</strong> ${s.guardianPhone || "-"} &nbsp;|&nbsp;
+                      <strong>Admission Date:</strong> ${s.admissionDate || "-"}
+                    </div>
+                  </div>
+                `
+                )
+                .join("")
+        }
+      </div>
+    `
+    : "";
+
+  summaryEl.innerHTML = `
+    ${familyRecordsHtml}
+    <div class="stat-box">
+      <small>Active Students</small>
+      <strong>${activeCount}</strong>
+    </div>
+    <div class="stat-box">
+      <small>Left Students</small>
+      <strong>${leftCount}</strong>
+    </div>
+    <div class="stat-box">
+      <small>Matching Students</small>
+      <strong>${scoped.length}</strong>
+    </div>
+    <div class="stat-box" style="grid-column: 1 / -1;">
+      <small>Class-wise Active &amp; Left Students (All Classes)</small>
+      <div class="per-class-grid">${perClassCards || "<p>No classes added yet.</p>"}</div>
+    </div>
+  `;
+}
+
+function renderStudents() {
+  const classFilter = document.getElementById("studentClassFilter").value || "ALL";
+  const statusFilter = document.getElementById("studentStatusFilter").value || "Active";
+  const familyQuery = (document.getElementById("familyCodeSearch")?.value || "").trim();
+  const admin = isAdmin();
+  const todayKey = document.getElementById("attendanceDate")?.value || getTodayIso();
+  const dayMap = store.attendance[todayKey] || {};
+
+  renderStudentsSummary(classFilter, familyQuery);
+
+  const filtered = store.students.filter((s) => {
+    const famMatch =
+      !familyQuery ||
+      String(s.familyCode || "").toLowerCase().includes(familyQuery.toLowerCase());
+    if (familyQuery) return famMatch;
+    const classMatch = classFilter === "ALL" || s.classId === classFilter;
+    const statusMatch = statusFilter === "All" || s.status === statusFilter;
+    return classMatch && statusMatch;
+  });
+
+  const container = document.getElementById("studentsList");
+  if (filtered.length === 0) {
+    container.innerHTML = "<div class='card'><p>No students match the selected filter or family code.</p></div>";
+    return;
+  }
+
+  container.innerHTML = filtered
+    .map((s) => {
+      let actionsHtml = `<span class="muted">Admin only</span>`;
+      if (admin) {
+        const statusBtn =
+          s.status === "Active"
+            ? `<button type="button" class="btn" onclick="setStudentStatus('${s.id}', 'Left')">Mark Left</button>`
+            : `<button type="button" class="btn primary" onclick="setStudentStatus('${s.id}', 'Active')">Re-admit</button>`;
+        const delBtn = `<button type="button" class="btn danger" onclick="deleteStudent('${s.id}')">Delete</button>`;
+        actionsHtml = `${statusBtn} ${delBtn}`;
+      }
+
+      const todayAtt = dayMap[s.id] || "Present";
+
+      return `
+        <div class="row-card">
+          <div>
+            <strong>${s.name}</strong> — <span>${s.status}</span> | <small>Today Attendance: <strong>${todayAtt}</strong></small><br/>
+            <small><strong>Roll No:</strong> ${s.rollNo || "-"} | <strong>Family Code:</strong> ${s.familyCode || "-"} | <strong>Class:</strong> ${getClassLabel(s.classId)}</small><br/>
+            <small><strong>Father Name:</strong> ${s.fatherName || "-"} | <strong>Guardian Phone:</strong> ${s.guardianPhone || "-"} | <strong>Admission Date:</strong> ${s.admissionDate || "-"}</small>
+          </div>
+          <div class="action-btns">${actionsHtml}</div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+window.setStudentStatus = async function (studentId, nextStatus) {
+  if (!isAdmin()) {
+    alert("Only Admin can mark students Left or Re-admit.");
+    return;
+  }
+  const student = store.students.find((s) => s.id === studentId);
+  if (!student) return;
+  student.status = nextStatus;
+  renderAll();
+  await pushToCloud();
+};
+
+window.deleteStudent = async function (studentId) {
+  if (!isAdmin()) {
+    alert("Only Admin can delete students.");
+    return;
+  }
+  if (!confirm("Permanently delete this student record?")) return;
+  store.students = store.students.filter((s) => s.id !== studentId);
+  if (Array.isArray(store.smsPreviews)) {
+    store.smsPreviews = store.smsPreviews.filter((item) => item.studentId !== studentId);
+  }
+  renderAll();
+  await pushToCloud();
+};
+
+function renderClasses() {
+  const admin = isAdmin();
+  const container = document.getElementById("classesList");
+  container.innerHTML = store.classes
+    .map(
+      (c) => `
+      <div class="row-card">
+        <div><strong>${c.name}</strong> — Section ${c.section}</div>
+        <div>
+          ${
+            admin
+              ? `<button type="button" class="btn danger" onclick="deleteClass('${c.id}')">Remove</button>`
+              : `<span class="muted">Admin only</span>`
+          }
+        </div>
+      </div>
+    `
+    )
+    .join("");
+}
+
+window.deleteClass = async function (classId) {
+  if (!isAdmin()) {
+    alert("Only Admin can remove classes.");
+    return;
+  }
+  if (!confirm("Remove this class?")) return;
+  store.classes = store.classes.filter((c) => c.id !== classId);
+  renderAll();
+  await pushToCloud();
+};
+
+function renderSmsPreviews() {
+  const container = document.getElementById("smsList");
+  const dateFilter = document.getElementById("smsDateFilter")?.value || "";
+  const classFilter = document.getElementById("smsClassFilter")?.value || "ALL";
+
+  const items = (store.smsPreviews || []).filter((item) => {
+    const dateMatch = !dateFilter || item.date === dateFilter;
+    const classMatch = classFilter === "ALL" || item.classId === classFilter;
+    return dateMatch && classMatch;
+  });
+
+  if (items.length === 0) {
+    container.innerHTML = "<div class='card'><p>No SMS previews found for this date/class filter.</p></div>";
+    return;
+  }
+
+  const rowsHtml = items
+    .map((item) => {
+      const student = store.students.find((s) => s.id === item.studentId);
+      const familyLabel = student
+        ? `${student.familyCode || "-"} / ${student.fatherName || student.name}`
+        : item.studentName;
+      const smsUrl = buildSmsIntentUrl(item.phone, item.message);
+
+      return `
+        <tr>
+          <td style="padding:10px; border-bottom:1px solid #e2e8f0; white-space:nowrap;">${item.date}</td>
+          <td style="padding:10px; border-bottom:1px solid #e2e8f0;">${familyLabel}</td>
+          <td style="padding:10px; border-bottom:1px solid #e2e8f0; white-space:nowrap;">${item.phone}</td>
+          <td style="padding:10px; border-bottom:1px solid #e2e8f0;">
+            <details>
+              <summary style="cursor:pointer; color:#0f172a;">View message</summary>
+              <div style="margin-top:6px; font-size:13px; color:#334155;">${item.message}</div>
+            </details>
+          </td>
+          <td style="padding:10px; border-bottom:1px solid #e2e8f0;">
+            <a href="${smsUrl}" style="display:inline-block; background:#15803d; color:#fff; padding:8px 14px; border-radius:6px; text-decoration:none; font-weight:600; white-space:nowrap;">Open Messages</a>
+          </td>
+          <td style="padding:10px; border-bottom:1px solid #e2e8f0;">
+            <span style="background:#e2e8f0; color:#334155; padding:4px 10px; border-radius:999px; font-size:12px;">Preview only</span>
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  container.innerHTML = `
+    <div class="card" style="overflow-x:auto;">
+      <p style="margin-top:0; font-size:13px; color:#475569;">
+        Family-wise messages are ready. On an Android mobile, tap <strong>Open Messages</strong>; the Messages app will open with the parent's number and message filled in. Review it and press Send yourself. Sender line: ${SIM_SMS_LINE}.
+      </p>
+      <table style="width:100%; border-collapse:collapse; text-align:left; font-size:14px;">
+        <thead>
+          <tr style="background:#f8fafc; border-bottom:2px solid #cbd5e1;">
+            <th style="padding:10px;">Date</th>
+            <th style="padding:10px;">Family</th>
+            <th style="padding:10px;">Mobile</th>
+            <th style="padding:10px;">Message Preview</th>
+            <th style="padding:10px;">Action</th>
+            <th style="padding:10px;">Status</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+  `;
+}
+
+function setupForms() {
+  document.getElementById("addStudentForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!isAdmin()) {
+      alert("Only Admin can add students.");
+      return;
+    }
+    const rollNo = document.getElementById("studentRollNo").value.trim();
+    const familyCode = document.getElementById("studentFamilyCode").value.trim();
+    const name = document.getElementById("studentName").value.trim();
+    const fatherName = document.getElementById("studentFatherName").value.trim();
+    const guardianPhone = document.getElementById("studentGuardianPhone").value.trim();
+    const classId = document.getElementById("studentClassSelect").value;
+    const admissionDate = document.getElementById("studentAdmissionDate").value || getTodayIso();
+
+    if (!rollNo || !familyCode || !name || !fatherName || !guardianPhone || !classId) return;
+
+    store.students.push({
+      id: "st_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+      rollNo,
+      familyCode,
+      name,
+      fatherName,
+      guardianPhone,
+      classId,
+      admissionDate,
+      status: "Active"
+    });
+    e.target.reset();
+    setDefaultDates();
+    renderAll();
+    await pushToCloud();
+  });
+
+  document.getElementById("addClassForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!isAdmin()) {
+      alert("Only Admin can add classes.");
+      return;
+    }
+    const name = document.getElementById("className").value.trim();
+    const section = document.getElementById("classSection").value.trim();
+    if (!name || !section) return;
+
+    store.classes.push({
+      id: "c_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+      name,
+      section
+    });
+    e.target.reset();
+    renderAll();
+    await pushToCloud();
+  });
+
+  document.getElementById("finalizeDayBtn").addEventListener("click", async () => {
+    const dateKey = document.getElementById("attendanceDate").value || getTodayIso();
+    const classFilter = document.getElementById("attendanceClassFilter").value || "ALL";
