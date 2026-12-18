@@ -14,7 +14,7 @@ const ADMIN_CREDENTIALS = {
 
 const TEACHER_CREDENTIALS = {
   email: "teacher@noorschool.edu.pk",
-  password: "Teacher@1122"
+  password: "Teacher@11122"
 };
 
 let currentRole = null;
@@ -196,6 +196,31 @@ function getClassLabel(classId) {
   return cls ? `${cls.name} (${cls.section})` : "Unassigned";
 }
 
+function normalizePhoneForSms(phone) {
+  let digits = String(phone || "").replace(/[^\d+]/g, "");
+  if (digits.startsWith("03") && digits.length === 11) {
+    digits = "+92" + digits.slice(1);
+  }
+  return digits;
+}
+
+function buildSmsIntentUrl(phone, message) {
+  const num = normalizePhoneForSms(phone);
+  return `sms:${encodeURIComponent(num)}?body=${encodeURIComponent(message)}`;
+}
+
+function isMobileDevice() {
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+}
+
+window.copySmsText = function (id) {
+  const item = (store.smsPreviews || []).find((x) => x.id === id);
+  if (!item) return;
+  const text = `${item.phone}: ${item.message}`;
+  navigator.clipboard?.writeText(text);
+  alert("SMS text copy ho gaya. Phone par paste karke bhej dein.");
+};
+
 function renderClassSelects() {
   const selects = [
     document.getElementById("attendanceClassFilter"),
@@ -345,6 +370,8 @@ function renderAttendance() {
           : currentStatus === "Absent"
           ? "status-absent"
           : "status-leave";
+      const smsMsg = buildSmsMessage(s, currentStatus, dateKey);
+      const smsUrl = buildSmsIntentUrl(s.guardianPhone, smsMsg);
 
       return `
         <div class="row-card">
@@ -358,6 +385,7 @@ function renderAttendance() {
             <button type="button" class="btn ${currentStatus === "Present" ? "primary" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Present')">Present</button>
             <button type="button" class="btn ${currentStatus === "Absent" ? "danger" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Absent')">Absent</button>
             <button type="button" class="btn ${currentStatus === "Leave" ? "primary" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Leave')">Leave</button>
+            ${isMobileDevice() ? `<a class="btn" href="${smsUrl}">Send SMS (SIM)</a>` : ""}
           </div>
         </div>
       `;
@@ -595,6 +623,24 @@ function renderSmsPreviews() {
     return;
   }
 
+  const renderSmsRow = (item) => {
+    const smsUrl = buildSmsIntentUrl(item.phone, item.message);
+    const smsActionHtml = isMobileDevice()
+      ? `<a class="btn primary" href="${smsUrl}">Send SMS (SIM)</a>`
+      : `<button type="button" class="btn" onclick="copySmsText('${item.id}')">Copy SMS</button>`;
+
+    return `
+      <div class="row-card">
+        <div>
+          <strong>Roll #${item.rollNo || "-"} — ${item.studentName}</strong> (${item.phone}) — <span>${item.status}</span><br/>
+          <small>Sender Line: ${SIM_SMS_LINE} | Date: ${item.date}</small><br/>
+          <p style="margin:6px 0 0 0;">${item.message}</p>
+        </div>
+        <div class="action-btns">${smsActionHtml}</div>
+      </div>
+    `;
+  };
+
   const targetClasses =
     classFilter === "ALL"
       ? store.classes
@@ -607,19 +653,7 @@ function renderSmsPreviews() {
       return `
         <div class="class-group-card">
           <h4 class="class-group-title">${cls.name} (${cls.section}) — ${clsItems.length} SMS</h4>
-          ${clsItems
-            .map(
-              (item) => `
-              <div class="row-card">
-                <div>
-                  <strong>Roll #${item.rollNo || "-"} — ${item.studentName}</strong> (${item.phone}) — <span>${item.status}</span><br/>
-                  <small>Sender Line: ${SIM_SMS_LINE} | Date: ${item.date}</small><br/>
-                  <p style="margin:6px 0 0 0;">${item.message}</p>
-                </div>
-              </div>
-            `
-            )
-            .join("")}
+          ${clsItems.map(renderSmsRow).join("")}
         </div>
       `;
     })
@@ -633,19 +667,7 @@ function renderSmsPreviews() {
       ? `
         <div class="class-group-card">
           <h4 class="class-group-title">Other / Unassigned — ${unassignedItems.length} SMS</h4>
-          ${unassignedItems
-            .map(
-              (item) => `
-              <div class="row-card">
-                <div>
-                  <strong>${item.studentName}</strong> (${item.phone}) — <span>${item.status}</span><br/>
-                  <small>Sender Line: ${SIM_SMS_LINE} | Date: ${item.date}</small><br/>
-                  <p style="margin:6px 0 0 0;">${item.message}</p>
-                </div>
-              </div>
-            `
-            )
-            .join("")}
+          ${unassignedItems.map(renderSmsRow).join("")}
         </div>
       `
       : "";
