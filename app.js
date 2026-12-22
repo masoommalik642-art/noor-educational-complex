@@ -201,6 +201,8 @@ function renderBackupPanel(dateKey) {
   const host = document.getElementById("attendanceTab") || document.getElementById("appRoot");
   if (!host) return;
   const dates = Object.keys(store.attendance || {}).sort().reverse();
+  const activeDate = dates.includes(dateKey) ? dateKey : dates[0] || dateKey;
+
   let panel = document.getElementById("attendanceHistoryPanel");
   if (!panel) {
     panel = document.createElement("div");
@@ -214,14 +216,15 @@ function renderBackupPanel(dateKey) {
       host.appendChild(panel);
     }
   }
+
   panel.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
       <strong>Attendance Backup &amp; Date History</strong>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-        <select id="historyDateSelect" class="input">${(dates.length ? dates : [dateKey])
-          .map((d) => `<option ${d === dateKey ? "selected" : ""}>${d}</option>`)
+        <select id="historyDateSelect" class="input">${(dates.length ? dates : [activeDate])
+          .map((d) => `<option value="${d}" ${d === activeDate ? "selected" : ""}>${d}</option>`)
           .join("")}</select>
-        <button type="button" class="btn" onclick="exportAttendanceCsv('${dateKey}')">Date CSV</button>
+        <button type="button" class="btn" onclick="exportAttendanceCsv('${activeDate}')">Date CSV</button>
         <button type="button" class="btn" onclick="exportAttendanceCsv()">All CSV</button>
         <button type="button" class="btn primary" onclick="exportFullBackupJson()">JSON Backup</button>
         <label class="btn admin-only" style="cursor:pointer;margin:0;">Restore JSON
@@ -230,6 +233,12 @@ function renderBackupPanel(dateKey) {
       </div>
     </div>
   `;
+
+  const sel = document.getElementById("historyDateSelect");
+  if (sel) {
+    sel.onchange = (e) => renderBackupPanel(e.target.value);
+  }
+
   applyRolePermissions();
 }
 
