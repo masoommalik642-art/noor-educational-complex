@@ -148,16 +148,35 @@ function downloadFile(name, content, type) {
 }
 
 window.exportFullBackupJson = () =>
-  downloadFile(`noor-school-backup-${getTodayIso()}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), data: store }, null, 2), "application/json");
+  downloadFile(
+    `noor-school-backup-${getTodayIso()}.json`,
+    JSON.stringify({ exportedAt: new Date().toISOString(), data: store }, null, 2),
+    "application/json"
+  );
 
 window.exportAttendanceCsv = (dateKey = null) => {
   const dates = dateKey ? [dateKey] : Object.keys(store.attendance || {}).sort().reverse();
   const rows = [["Date", "Class", "Roll No", "Family Code", "Student Name", "Father Name", "Guardian Phone", "Status"]];
   dates.forEach((d) => {
     const day = store.attendance[d] || {};
-    store.students.forEach((s) => rows.push([d, getClassLabel(s.classId), s.rollNo || "", s.familyCode || "", s.name || "", s.fatherName || "", s.guardianPhone || "", day[s.id] || "Present"]));
+    store.students.forEach((s) =>
+      rows.push([
+        d,
+        getClassLabel(s.classId),
+        s.rollNo || "",
+        s.familyCode || "",
+        s.name || "",
+        s.fatherName || "",
+        s.guardianPhone || "",
+        day[s.id] || "Present"
+      ])
+    );
   });
-  downloadFile(`attendance-backup-${dateKey || "all-dates"}.csv`, rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n"), "text/csv");
+  downloadFile(
+    `attendance-backup-${dateKey || "all-dates"}.csv`,
+    rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n"),
+    "text/csv"
+  );
 };
 
 window.restoreBackupJson = async (e) => {
@@ -178,6 +197,42 @@ window.restoreBackupJson = async (e) => {
   }
 };
 
+function renderBackupPanel(dateKey) {
+  const host = document.getElementById("attendance") || document.getElementById("appRoot");
+  if (!host) return;
+  const dates = Object.keys(store.attendance || {}).sort().reverse();
+  let panel = document.getElementById("attendanceHistoryPanel");
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.id = "attendanceHistoryPanel";
+    panel.className = "card";
+    panel.style.margin = "14px 0";
+    const listEl = document.getElementById("attendanceList");
+    if (listEl && listEl.parentNode === host) {
+      host.insertBefore(panel, listEl);
+    } else {
+      host.appendChild(panel);
+    }
+  }
+  panel.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <strong>Attendance Backup &amp; Date History</strong>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select id="historyDateSelect" class="input">${(dates.length ? dates : [dateKey])
+          .map((d) => `<option ${d === dateKey ? "selected" : ""}>${d}</option>`)
+          .join("")}</select>
+        <button type="button" class="btn" onclick="exportAttendanceCsv('${dateKey}')">Date CSV</button>
+        <button type="button" class="btn" onclick="exportAttendanceCsv()">All CSV</button>
+        <button type="button" class="btn primary" onclick="exportFullBackupJson()">JSON Backup</button>
+        <label class="btn admin-only" style="cursor:pointer;margin:0;">Restore JSON
+          <input type="file" accept="application/json" style="display:none" onchange="restoreBackupJson(event)">
+        </label>
+      </div>
+    </div>
+  `;
+  applyRolePermissions();
+}
+
 function renderAttendance() {
   const dateInput = document.getElementById("attendanceDate");
   if (dateInput && !dateInput.value) dateInput.value = getTodayIso();
@@ -185,28 +240,22 @@ function renderAttendance() {
   const classFilter = document.getElementById("attendanceClassFilter")?.value || "ALL";
   store.attendance[dateKey] ||= {};
 
-  const active = store.students.filter((s) => s.status === "Active" && (classFilter === "ALL" || s.classId === classFilter));
+  renderBackupPanel(dateKey);
+
+  const active = store.students.filter(
+    (s) => s.status === "Active" && (classFilter === "ALL" || s.classId === classFilter)
+  );
   const listEl = document.getElementById("attendanceList");
   if (listEl) {
     listEl.innerHTML = active.length
-      ? active.map((s) => {
-          const st = store.attendance[dateKey][s.id] || "Present";
-          const msg = `Noor Educational Complex: ${s.name} (${getClassLabel(s.classId)}) ${dateKey}: ${st}.`;
-          return `<div class="row-card"><div><strong>${s.name}</strong> <span class="status-pill">${st}</span></div><div class="action-btns"><button class="btn" onclick="markAtt('${dateKey}','${s.id}','Present')">Present</button><button class="btn danger" onclick="markAtt('${dateKey}','${s.id}','Absent')">Absent</button><button class="btn" onclick="markAtt('${dateKey}','${s.id}','Leave')">Leave</button><a class="btn" href="${buildSmsUrl(s.guardianPhone, msg)}">Open Messages</a></div></div>`;
-        }).join("")
+      ? active
+          .map((s) => {
+            const st = store.attendance[dateKey][s.id] || "Present";
+            const msg = `Noor Educational Complex: ${s.name} (${getClassLabel(s.classId)}) ${dateKey}: ${st}.`;
+            return `<div class="row-card"><div><strong>${s.name}</strong> <span class="status-pill">${st}</span></div><div class="action-btns"><button class="btn" onclick="markAtt('${dateKey}','${s.id}','Present')">Present</button><button class="btn danger" onclick="markAtt('${dateKey}','${s.id}','Absent')">Absent</button><button class="btn" onclick="markAtt('${dateKey}','${s.id}','Leave')">Leave</button><a class="btn" href="${buildSmsUrl(s.guardianPhone, msg)}">Open Messages</a></div></div>`;
+          })
+          .join("")
       : "<div class='card'><p>No active students.</p></div>";
-  }
-
-  const attTab = document.getElementById("attendance");
-  if (attTab) {
-    const dates = Object.keys(store.attendance).sort().reverse();
-    let panel = document.getElementById("attendanceHistoryPanel") || document.createElement("div");
-    panel.id = "attendanceHistoryPanel";
-    panel.className = "card";
-    panel.style.marginTop = "16px";
-    panel.innerHTML = `<h3>Attendance Backup &amp; Date History</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><select id="historyDateSelect" class="input">${(dates.length ? dates : [dateKey]).map((d) => `<option ${d === dateKey ? "selected" : ""}>${d}</option>`).join("")}</select><button class="btn" onclick="exportAttendanceCsv('${dateKey}')">Date CSV</button><button class="btn" onclick="exportAttendanceCsv()">All CSV</button><button class="btn primary" onclick="exportFullBackupJson()">JSON Backup</button><label class="btn admin-only" style="cursor:pointer">Restore JSON<input type="file" accept="application/json" style="display:none" onchange="restoreBackupJson(event)"></label></div>`;
-    attTab.appendChild(panel);
-    applyRolePermissions();
   }
 }
 
@@ -222,7 +271,9 @@ function renderAll() {
     const sel = document.getElementById(id);
     if (!sel) return;
     const prev = sel.value;
-    sel.innerHTML = (i !== 1 ? `<option value="ALL">All Classes</option>` : "") + store.classes.map((c) => `<option value="${c.id}">${c.name} (${c.section})</option>`).join("");
+    sel.innerHTML =
+      (i !== 1 ? `<option value="ALL">All Classes</option>` : "") +
+      store.classes.map((c) => `<option value="${c.id}">${c.name} (${c.section})</option>`).join("");
     if (prev) sel.value = prev;
   });
   renderAttendance();
@@ -230,11 +281,13 @@ function renderAll() {
 
 document.addEventListener("DOMContentLoaded", () => {
   setupAuth();
-  document.querySelectorAll(".tab-btn").forEach((btn) => btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn,.tab-panel").forEach((x) => x.classList.remove("active"));
-    btn.classList.add("active");
-    document.getElementById(btn.dataset.tab)?.classList.add("active");
-  }));
+  document.querySelectorAll(".tab-btn").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn,.tab-panel").forEach((x) => x.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(btn.dataset.tab)?.classList.add("active");
+    })
+  );
   document.getElementById("finalizeDayBtn")?.addEventListener("click", async () => {
     await pushToCloud();
     alert("Attendance backup updated.");
