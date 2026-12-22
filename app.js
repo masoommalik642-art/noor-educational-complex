@@ -28,7 +28,8 @@ let store = JSON.parse(localStorage.getItem(DB_STORAGE_KEY)) || {
   ],
   students: [],
   attendance: {},
-  smsPreviews: []
+  smsPreviews: [],
+  updatedAt: null
 };
 
 function isAdmin() {
@@ -41,6 +42,7 @@ function setSyncStatus(text) {
 }
 
 function saveLocal() {
+  store.updatedAt = new Date().toISOString();
   localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(store));
 }
 
@@ -58,8 +60,14 @@ async function pullFromCloud() {
     const rows = await res.json();
     if (Array.isArray(rows) && rows.length > 0 && rows[0].payload) {
       if (!hasLocalMutation) {
-        store = rows[0].payload;
-        if (!Array.isArray(store.smsPreviews)) store.smsPreviews = [];
+        const cloudPayload = rows[0].payload;
+        store = {
+          classes: Array.isArray(cloudPayload.classes) ? cloudPayload.classes : store.classes,
+          students: Array.isArray(cloudPayload.students) ? cloudPayload.students : [],
+          attendance: cloudPayload.attendance && typeof cloudPayload.attendance === "object" ? cloudPayload.attendance : {},
+          smsPreviews: Array.isArray(cloudPayload.smsPreviews) ? cloudPayload.smsPreviews : [],
+          updatedAt: cloudPayload.updatedAt || null
+        };
         saveLocal();
         renderAll();
       } else {
@@ -133,7 +141,7 @@ function setupAuth() {
   const errorEl = document.getElementById("loginError");
   const logoutBtn = document.getElementById("logoutBtn");
 
-  form.addEventListener("submit", (e) => {
+  form?.addEventListener("submit", (e) => {
     e.preventDefault();
     const email = document.getElementById("loginEmail").value.trim().toLowerCase();
     const password = document.getElementById("loginPassword").value;
@@ -157,7 +165,7 @@ function setupAuth() {
     }
   });
 
-  logoutBtn.addEventListener("click", () => {
+  logoutBtn?.addEventListener("click", () => {
     sessionStorage.removeItem(SESSION_STORAGE_KEY);
     currentRole = null;
     document.getElementById("loginPassword").value = "";
@@ -186,7 +194,7 @@ function setupTabs() {
       document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
       document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
-      document.getElementById(btn.dataset.tab).classList.add("active");
+      document.getElementById(btn.dataset.tab)?.classList.add("active");
     });
   });
 }
@@ -260,6 +268,197 @@ function setSingleSmsPreviewForStudent(student, status, dateKey) {
     date: dateKey,
     message: buildSmsMessage(student, status, dateKey)
   });
+}
+
+function downloadFile(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+window.exportFullBackupJson = function () {
+  const backup = {
+    exportedAt: new Date().toISOString(),
+    school: "Noor Educational Complex",
+    data: store
+  };
+  downloadFile(
+    `noor-school-backup-${getTodayIso()}.json`,
+    JSON.stringify(backup, null, 2),
+    "application/json"
+  );
+};
+
+window.exportAttendanceCsv = function (dateKey = null) {
+  const dates = dateKey
+    ? [dateKey]
+    : Object.keys(store.attendance || {}).sort().reverse();
+
+  const rows = [
+    ["Date", "Class", "Roll No", "Family Code", "Student Name", "Father Name", "Guardian Phone", "Status"]
+  ];
+
+  dates.forEach((d) => {
+    const dayMap = store.attendance[d] || {};
+    store.students.forEach((s) => {
+      if (dayMap[s.id] || s.status === "Active") {
+        rows.push([
+          d,
+          getClassLabel(s.classId),
+          s.rollNo || "",
+          s.familyCode || "",
+          s.name || "",
+          s.fatherName || "",
+          s.guardianPhone || "",
+          dayMap[s.id] || "Present"
+        ]);
+      }
+    });
+  });
+
+  const csv = rows
+    .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+    .join("\n");
+
+  const label = dateKey || "all-dates";
+  downloadFile(`attendance-backup-${label}.csv`, csv, "text/csv;charset=utf-8;");
+};
+
+window.restoreBackupJson = async function (event) {
+  if (!isAdmin()) {
+    alert("Sirf Admin backup restore kar sakta hai.");
+    return;
+  }
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const payload = parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
+    if (!Array.isArray(payload.students) || typeof payload.attendance !== "object") {
+      alert("Invalid backup JSON file.");
+      return;
+    }
+    if (!confirm("Kya aap is backup file se mojooda records replace karna chahte hain?")) return;
+    store = {
+      classes: Array.isArray(payload.classes) ? payload.classes : store.classes,
+      students: payload.students,
+      attendance: payload.attendance,
+      smsPreviews: Array.isArray(payload.smsPreviews) ? payload.smsPreviews : [],
+      updatedAt: new Date().toISOString()
+    };
+    renderAll();
+    await pushToCloud();
+    alert("Backup successfully restore aur cloud sync ho gaya.");
+  } catch (err) {
+    console.error(err);
+    alert("Backup file parhne mein masla aaya.");
+  } finally {
+    event.target.value = "";
+  }
+};
+
+function renderAttendanceHistoryPanel(selectedDate, classFilter) {
+  const attTab = document.getElementById("attendance");
+  if (!attTab) return;
+
+  let panel = document.getElementById("attendanceHistoryPanel");
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.id = "attendanceHistoryPanel";
+    panel.className = "card";
+    panel.style.marginTop = "16px";
+    attTab.appendChild(panel);
+  }
+
+  const allDates = Object.keys(store.attendance || {}).sort().reverse();
+  const historyDate =
+    panel.dataset.selectedDate && allDates.includes(panel.dataset.selectedDate)
+      ? panel.dataset.selectedDate
+      : allDates.includes(selectedDate)
+      ? selectedDate
+      : allDates[0] || selectedDate;
+
+  const dayMap = store.attendance[historyDate] || {};
+  const studentsList = store.students.filter(
+    (s) => classFilter === "ALL" || s.classId === classFilter
+  );
+
+  const present = studentsList.filter((s) => dayMap[s.id] === "Present");
+  const absent = studentsList.filter((s) => dayMap[s.id] === "Absent");
+  const leave = studentsList.filter((s) => dayMap[s.id] === "Leave");
+
+  const dateOptions = (allDates.length ? allDates : [historyDate])
+    .map((d) => `<option value="${d}" ${d === historyDate ? "selected" : ""}>${d}</option>`)
+    .join("");
+
+  const rowsHtml = studentsList
+    .map((s) => {
+      const st = dayMap[s.id] || "Not Marked";
+      return `
+        <tr>
+          <td style="padding:8px; border-bottom:1px solid #e2e8f0;">${s.rollNo || "-"}</td>
+          <td style="padding:8px; border-bottom:1px solid #e2e8f0;">${s.name}</td>
+          <td style="padding:8px; border-bottom:1px solid #e2e8f0;">${getClassLabel(s.classId)}</td>
+          <td style="padding:8px; border-bottom:1px solid #e2e8f0;">${s.guardianPhone || "-"}</td>
+          <td style="padding:8px; border-bottom:1px solid #e2e8f0;"><strong>${st}</strong></td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  panel.innerHTML = `
+    <div style="display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <div>
+        <h3 style="margin:0;">Attendance Backup &amp; Date History</h3>
+        <small style="color:#475569;">Saved Dates: ${allDates.length} | Last Update: ${store.updatedAt ? new Date(store.updatedAt).toLocaleString() : "N/A"}</small>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <select id="historyDateSelect" class="input" style="padding:6px 10px;">${dateOptions}</select>
+        <button type="button" class="btn" onclick="exportAttendanceCsv('${historyDate}')">Download Date CSV</button>
+        <button type="button" class="btn" onclick="exportAttendanceCsv()">Download All History CSV</button>
+        <button type="button" class="btn primary" onclick="exportFullBackupJson()">JSON Backup</button>
+        <label class="btn admin-only" style="cursor:pointer; margin:0;">
+          Restore JSON
+          <input type="file" accept="application/json" style="display:none;" onchange="restoreBackupJson(event)" />
+        </label>
+      </div>
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:12px; margin-bottom:12px; font-size:13px;">
+      <span><strong>Date:</strong> ${historyDate}</span>
+      <span><strong>Present:</strong> ${present.length}</span>
+      <span><strong>Absent:</strong> ${absent.length}</span>
+      <span><strong>Leave:</strong> ${leave.length}</span>
+    </div>
+    <div style="overflow-x:auto;">
+      <table style="width:100%; border-collapse:collapse; font-size:13px;">
+        <thead>
+          <tr style="background:#f8fafc; border-bottom:2px solid #cbd5e1; text-align:left;">
+            <th style="padding:8px;">Roll</th>
+            <th style="padding:8px;">Student</th>
+            <th style="padding:8px;">Class</th>
+            <th style="padding:8px;">Phone</th>
+            <th style="padding:8px;">Status</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml || `<tr><td colspan="5" style="padding:10px;">Is tarikh ka record mojood nahi.</td></tr>`}</tbody>
+      </table>
+    </div>
+  `;
+
+  document.getElementById("historyDateSelect")?.addEventListener("change", (e) => {
+    panel.dataset.selectedDate = e.target.value;
+    renderAttendanceHistoryPanel(e.target.value, classFilter);
+    applyRolePermissions();
+  });
+
+  applyRolePermissions();
 }
 
 function renderAttendanceSummary(dateKey, classFilter) {
@@ -346,39 +545,40 @@ function renderAttendance() {
   const container = document.getElementById("attendanceList");
   if (activeStudents.length === 0) {
     container.innerHTML = "<div class='card'><p>No active students found for this selection.</p></div>";
-    return;
+  } else {
+    container.innerHTML = activeStudents
+      .map((s) => {
+        const currentStatus = store.attendance[dateKey][s.id] || "Present";
+        const badgeClass =
+          currentStatus === "Present"
+            ? "status-present"
+            : currentStatus === "Absent"
+            ? "status-absent"
+            : "status-leave";
+        const smsMsg = buildSmsMessage(s, currentStatus, dateKey);
+        const smsUrl = buildSmsIntentUrl(s.guardianPhone, smsMsg);
+
+        return `
+          <div class="row-card">
+            <div>
+              <strong>Roll #${s.rollNo || "-"} — ${s.name}</strong>
+              <span class="status-pill ${badgeClass}">${currentStatus}</span>
+              <small>(${getClassLabel(s.classId)})</small><br/>
+              <small>Father: ${s.fatherName || "-"} | Family Code: ${s.familyCode || "-"} | Guardian: ${s.guardianPhone}</small>
+            </div>
+            <div class="action-btns">
+              <button type="button" class="btn ${currentStatus === "Present" ? "primary" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Present')">Present</button>
+              <button type="button" class="btn ${currentStatus === "Absent" ? "danger" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Absent')">Absent</button>
+              <button type="button" class="btn ${currentStatus === "Leave" ? "primary" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Leave')">Leave</button>
+              <a class="btn" href="${smsUrl}">Open Messages</a>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
   }
 
-  container.innerHTML = activeStudents
-    .map((s) => {
-      const currentStatus = store.attendance[dateKey][s.id] || "Present";
-      const badgeClass =
-        currentStatus === "Present"
-          ? "status-present"
-          : currentStatus === "Absent"
-          ? "status-absent"
-          : "status-leave";
-      const smsMsg = buildSmsMessage(s, currentStatus, dateKey);
-      const smsUrl = buildSmsIntentUrl(s.guardianPhone, smsMsg);
-
-      return `
-        <div class="row-card">
-          <div>
-            <strong>Roll #${s.rollNo || "-"} — ${s.name}</strong>
-            <span class="status-pill ${badgeClass}">${currentStatus}</span>
-            <small>(${getClassLabel(s.classId)})</small><br/>
-            <small>Father: ${s.fatherName || "-"} | Family Code: ${s.familyCode || "-"} | Guardian: ${s.guardianPhone}</small>
-          </div>
-          <div class="action-btns">
-            <button type="button" class="btn ${currentStatus === "Present" ? "primary" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Present')">Present</button>
-            <button type="button" class="btn ${currentStatus === "Absent" ? "danger" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Absent')">Absent</button>
-            <button type="button" class="btn ${currentStatus === "Leave" ? "primary" : ""}" onclick="markAttendance('${dateKey}', '${s.id}', 'Leave')">Leave</button>
-            <a class="btn" href="${smsUrl}">Open Messages</a>
-          </div>
-        </div>
-      `;
-    })
-    .join("");
+  renderAttendanceHistoryPanel(dateKey, classFilter);
 }
 
 window.markAttendance = async function (dateKey, studentId, status) {
@@ -441,7 +641,7 @@ function renderStudentsSummary(classFilter, familyQuery) {
                   (s) => `
                   <div style="background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; margin-top:8px;">
                     <div style="font-size:14px; font-weight:700; color:#0f172a;">
-                      Name: ${s.name} &nbsp;|&nbsp; Roll No: ${s.rollNo || "-"} &nbsp;|&nbsp; Family Code: ${s.familyCode || "-"}
+                      Name: ${s.name} &nbsp;\vert{}&nbsp; Roll No:${s.rollNo || "-"} &nbsp;|&nbsp; Family Code: ${s.familyCode || "-"}
                     </div>
                     <div style="font-size:13px; color:#334155; margin-top:4px;">
                       <strong>Father Name:</strong> ${s.fatherName || "-"} &nbsp;|&nbsp;
@@ -664,7 +864,7 @@ function renderSmsPreviews() {
 }
 
 function setupForms() {
-  document.getElementById("addStudentForm").addEventListener("submit", async (e) => {
+  document.getElementById("addStudentForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!isAdmin()) {
       alert("Only Admin can add students.");
@@ -675,107 +875,4 @@ function setupForms() {
     const name = document.getElementById("studentName").value.trim();
     const fatherName = document.getElementById("studentFatherName").value.trim();
     const guardianPhone = document.getElementById("studentGuardianPhone").value.trim();
-    const classId = document.getElementById("studentClassSelect").value;
-    const admissionDate = document.getElementById("studentAdmissionDate").value || getTodayIso();
-
-    if (!rollNo || !familyCode || !name || !fatherName || !guardianPhone || !classId) return;
-
-    store.students.push({
-      id: "st_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
-      rollNo,
-      familyCode,
-      name,
-      fatherName,
-      guardianPhone,
-      classId,
-      admissionDate,
-      status: "Active"
-    });
-    e.target.reset();
-    setDefaultDates();
-    renderAll();
-    await pushToCloud();
-  });
-
-  document.getElementById("addClassForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!isAdmin()) {
-      alert("Only Admin can add classes.");
-      return;
-    }
-    const name = document.getElementById("className").value.trim();
-    const section = document.getElementById("classSection").value.trim();
-    if (!name || !section) return;
-
-    store.classes.push({
-      id: "c_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
-      name,
-      section
-    });
-    e.target.reset();
-    renderAll();
-    await pushToCloud();
-  });
-
-  document.getElementById("finalizeDayBtn").addEventListener("click", async () => {
-    const dateKey = document.getElementById("attendanceDate").value || getTodayIso();
-    const classFilter = document.getElementById("attendanceClassFilter").value || "ALL";
-    const dayRecords = store.attendance[dateKey] || {};
-    const activeStudents = store.students.filter(
-      (s) => s.status === "Active" && (classFilter === "ALL" || s.classId === classFilter)
-    );
-
-    activeStudents.forEach((s) => {
-      const status = dayRecords[s.id] || "Present";
-      setSingleSmsPreviewForStudent(s, status, dateKey);
-    });
-
-    const smsDateEl = document.getElementById("smsDateFilter");
-    if (smsDateEl) smsDateEl.value = dateKey;
-
-    renderSmsPreviews();
-    await pushToCloud();
-    alert("Attendance finalized and SMS previews updated.");
-  });
-
-  document.getElementById("clearSmsBtn").addEventListener("click", async () => {
-    if (!isAdmin()) {
-      alert("Only Admin can clear SMS log.");
-      return;
-    }
-    store.smsPreviews = [];
-    renderSmsPreviews();
-    await pushToCloud();
-  });
-
-  document.getElementById("clearFamilyFilterBtn").addEventListener("click", () => {
-    const input = document.getElementById("familyCodeSearch");
-    if (input) input.value = "";
-    renderStudents();
-  });
-
-  document.getElementById("attendanceDate").addEventListener("change", renderAttendance);
-  document.getElementById("attendanceClassFilter").addEventListener("change", renderAttendance);
-  document.getElementById("studentClassFilter").addEventListener("change", renderStudents);
-  document.getElementById("studentStatusFilter").addEventListener("change", renderStudents);
-  document.getElementById("familyCodeSearch").addEventListener("input", renderStudents);
-  document.getElementById("smsDateFilter").addEventListener("change", renderSmsPreviews);
-  document.getElementById("smsClassFilter").addEventListener("change", renderSmsPreviews);
-}
-
-function renderAll() {
-  setDefaultDates();
-  renderClassSelects();
-  renderAttendance();
-  renderStudents();
-  renderClasses();
-  renderSmsPreviews();
-  applyRolePermissions();
-}
-
-document.addEventListener("DOMContentLoaded", () => {
-  setupAuth();
-  setupTabs();
-  setupForms();
-  showLoginOrApp();
-});
+    const classId = document
