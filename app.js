@@ -198,7 +198,7 @@ window.restoreBackupJson = async (e) => {
 };
 
 function renderBackupPanel(dateKey) {
-  const host = document.getElementById("attendance") || document.getElementById("appRoot");
+  const host = document.getElementById("attendanceTab") || document.getElementById("appRoot");
   if (!host) return;
   const dates = Object.keys(store.attendance || {}).sort().reverse();
   let panel = document.getElementById("attendanceHistoryPanel");
@@ -207,9 +207,9 @@ function renderBackupPanel(dateKey) {
     panel.id = "attendanceHistoryPanel";
     panel.className = "card";
     panel.style.margin = "14px 0";
-    const listEl = document.getElementById("attendanceList");
-    if (listEl && listEl.parentNode === host) {
-      host.insertBefore(panel, listEl);
+    const summaryEl = document.getElementById("attendanceSummary");
+    if (summaryEl && summaryEl.parentNode === host) {
+      summaryEl.insertAdjacentElement("afterend", panel);
     } else {
       host.appendChild(panel);
     }
@@ -252,7 +252,7 @@ function renderAttendance() {
           .map((s) => {
             const st = store.attendance[dateKey][s.id] || "Present";
             const msg = `Noor Educational Complex: ${s.name} (${getClassLabel(s.classId)}) ${dateKey}: ${st}.`;
-            return `<div class="row-card"><div><strong>${s.name}</strong> <span class="status-pill">${st}</span></div><div class="action-btns"><button class="btn" onclick="markAtt('${dateKey}','${s.id}','Present')">Present</button><button class="btn danger" onclick="markAtt('${dateKey}','${s.id}','Absent')">Absent</button><button class="btn" onclick="markAtt('${dateKey}','${s.id}','Leave')">Leave</button><a class="btn" href="${buildSmsUrl(s.guardianPhone, msg)}">Open Messages</a></div></div>`;
+            return `<div class="row-card"><div><strong>${s.name}</strong> <span class="status-pill status-${st.toLowerCase()}">${st}</span></div><div class="action-btns"><button type="button" class="btn" onclick="markAtt('${dateKey}','${s.id}','Present')">Present</button><button type="button" class="btn danger" onclick="markAtt('${dateKey}','${s.id}','Absent')">Absent</button><button type="button" class="btn" onclick="markAtt('${dateKey}','${s.id}','Leave')">Leave</button><a class="btn" href="${buildSmsUrl(s.guardianPhone, msg)}">Open Messages</a></div></div>`;
           })
           .join("")
       : "<div class='card'><p>No active students.</p></div>";
