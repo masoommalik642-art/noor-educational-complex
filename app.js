@@ -43,6 +43,16 @@ function saveLocal() {
   localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(store));
 }
 
+function normalizeCloudPayload(p) {
+  return {
+    classes: Array.isArray(p.classes) && p.classes.length ? p.classes : store.classes,
+    students: Array.isArray(p.students) ? p.students : [],
+    attendance: p.attendance && typeof p.attendance === "object" ? p.attendance : {},
+    smsPreviews: Array.isArray(p.smsPreviews) ? p.smsPreviews : [],
+    updatedAt: p.updatedAt || new Date().toISOString()
+  };
+}
+
 async function pullFromCloud(force = false) {
   try {
     setSyncStatus("Syncing...");
@@ -60,17 +70,13 @@ async function pullFromCloud(force = false) {
       const cloudTime = Date.parse(p.updatedAt || 0) || 0;
       const localTime = Date.parse(store.updatedAt || 0) || 0;
       if (force || !hasLocalMutation || cloudTime > localTime) {
-        store = {
-          classes: Array.isArray(p.classes) ? p.classes : store.classes,
-          students: Array.isArray(p.students) ? p.students : [],
-          attendance: p.attendance && typeof p.attendance === "object" ? p.attendance : {},
-          smsPreviews: Array.isArray(p.smsPreviews) ? p.smsPreviews : [],
-          updatedAt: p.updatedAt || new Date().toISOString()
-        };
+        store = normalizeCloudPayload(p);
         hasLocalMutation = false;
         localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(store));
         renderAll();
       }
+    } else if (force) {
+      await pushToCloud();
     }
     setSyncStatus("Cloud Synced");
   } catch {
@@ -100,6 +106,8 @@ async function pushToCloud() {
     setSyncStatus("Saved Locally");
   }
 }
+
+window.syncNowFromCloud = () => pullFromCloud(true);
 
 function startCloudAutoSync() {
   if (cloudPollTimer) clearInterval(cloudPollTimer);
@@ -261,13 +269,7 @@ window.restoreBackupJson = async (e) => {
       return alert("Invalid backup file.");
     }
     if (!confirm("Kya aap is backup file se mojooda records replace karna chahte hain?")) return;
-    store = {
-      classes: Array.isArray(payload.classes) ? payload.classes : store.classes,
-      students: payload.students,
-      attendance: payload.attendance,
-      smsPreviews: Array.isArray(payload.smsPreviews) ? payload.smsPreviews : [],
-      updatedAt: new Date().toISOString()
-    };
+    store = normalizeCloudPayload({ ...payload, updatedAt: new Date().toISOString() });
     renderAll();
     await pushToCloud();
     alert("Backup restore aur cloud sync ho gaya.");
@@ -323,6 +325,7 @@ function renderBackupPanel(dateKey) {
         <select id="historyDateSelect" class="input">${(dates.length ? dates : [activeDate])
           .map((d) => `<option value="${d}" ${d === activeDate ? "selected" : ""}>${d}</option>`)
           .join("")}</select>
+        <button type="button" class="btn" onclick="syncNowFromCloud()">Sync Cloud</button>
         <button type="button" class="btn" onclick="exportAttendanceCsv('${activeDate}')">Date CSV</button>
         <button type="button" class="btn" onclick="exportAttendanceCsv()">All CSV</button>
         <button type="button" class="btn primary" onclick="exportFullBackupJson()">Backup</button>
