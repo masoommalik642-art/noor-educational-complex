@@ -2,10 +2,8 @@ const SIM_SMS_LINE = "03124869273";
 const DB_STORAGE_KEY = "nec_classes_attendance_2026_v3";
 const SESSION_STORAGE_KEY = "nec_session_auth_2026_v1";
 
-const SUPABASE_URL = "https://fkkpbavlhldscahzubam.supabase.co";
-const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZra3BiYXZsaGxkc2NhaHp1YmFtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0MTUwODgsImV4cCI6MjExMjk5MTA4OH0.3J0NpwnBeqhJoDqDqTz73deBOcwzG8TifLARlYOkBEM";
-const SUPABASE_TABLE = "school_system_state";
-const STATE_ROW_ID = "noor_educational_complex_main";
+const FIREBASE_DB_URL = "https://noor-educational-complex-default-rtdb.firebaseio.com";
+const FIREBASE_PATH = "noor_educational_complex_main";
 
 const ADMIN_CREDENTIALS = { email: "admin@noorschool.edu.pk", password: "NEC@1214" };
 const TEACHER_CREDENTIALS = { email: "teacher@noorschool.edu.pk", password: "Teacher@1122" };
@@ -56,16 +54,9 @@ function normalizeCloudPayload(p) {
 async function pullFromCloud(force = false) {
   try {
     setSyncStatus("Syncing...");
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?id=eq.${encodeURIComponent(STATE_ROW_ID)}&select=payload`,
-      {
-        cache: "no-store",
-        headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
-      }
-    );
+    const res = await fetch(`${FIREBASE_DB_URL}/${FIREBASE_PATH}.json`, { cache: "no-store" });
     if (!res.ok) throw new Error(res.status);
-    const rows = await res.json();
-    const p = rows[0]?.payload;
+    const p = await res.json();
     if (p) {
       const cloudTime = Date.parse(p.updatedAt || 0) || 0;
       const localTime = Date.parse(store.updatedAt || 0) || 0;
@@ -89,15 +80,10 @@ async function pushToCloud() {
   saveLocal();
   try {
     setSyncStatus("Saving...");
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?on_conflict=id`, {
-      method: "POST",
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-        "Content-Type": "application/json",
-        Prefer: "resolution=merge-duplicates,return=minimal"
-      },
-      body: JSON.stringify([{ id: STATE_ROW_ID, payload: store }])
+    const res = await fetch(`${FIREBASE_DB_URL}/${FIREBASE_PATH}.json`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(store)
     });
     if (!res.ok) throw new Error(res.status);
     hasLocalMutation = false;
@@ -272,7 +258,7 @@ window.restoreBackupJson = async (e) => {
     store = normalizeCloudPayload({ ...payload, updatedAt: new Date().toISOString() });
     renderAll();
     await pushToCloud();
-    alert("Backup restore aur cloud sync ho gaya.");
+    alert("Backup restore aur Firebase sync ho gaya.");
   } catch {
     alert("Backup file parhne mein masla aaya.");
   } finally {
