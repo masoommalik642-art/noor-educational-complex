@@ -3,7 +3,7 @@ const DB_STORAGE_KEY = "nec_classes_attendance_2026_v3";
 const SESSION_STORAGE_KEY = "nec_session_auth_2026_v1";
 
 const SUPABASE_URL = "https://fkkpbavlhldscahzubam.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_fyVfDq_1TpCb--5K_pke3g_WSFaU4CW";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZra3BiYXZsaGxkc2NhaHp1YmFtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0MTUwODgsImV4cCI6MjExMjk5MTA4OH0.3J0NpwnBeqhJoDqDqTz73deBOcwzG8TifLARlYOkBEM";
 const SUPABASE_TABLE = "school_system_state";
 const STATE_ROW_ID = "noor_educational_complex_main";
 
