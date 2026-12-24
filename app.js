@@ -12,6 +12,7 @@ const TEACHER_CREDENTIALS = { email: "teacher@noorschool.edu.pk", password: "Tea
 
 let currentRole = null;
 let hasLocalMutation = false;
+let cloudPollTimer = null;
 
 let store = JSON.parse(localStorage.getItem(DB_STORAGE_KEY)) || {
   classes: [
@@ -42,26 +43,34 @@ function saveLocal() {
   localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(store));
 }
 
-async function pullFromCloud() {
+async function pullFromCloud(force = false) {
   try {
     setSyncStatus("Syncing...");
     const res = await fetch(
       `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?id=eq.${encodeURIComponent(STATE_ROW_ID)}&select=payload`,
-      { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` } }
+      {
+        cache: "no-store",
+        headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
+      }
     );
     if (!res.ok) throw new Error(res.status);
     const rows = await res.json();
-    if (rows[0]?.payload && !hasLocalMutation) {
-      const p = rows[0].payload;
-      store = {
-        classes: Array.isArray(p.classes) ? p.classes : store.classes,
-        students: Array.isArray(p.students) ? p.students : [],
-        attendance: p.attendance && typeof p.attendance === "object" ? p.attendance : {},
-        smsPreviews: Array.isArray(p.smsPreviews) ? p.smsPreviews : [],
-        updatedAt: p.updatedAt || null
-      };
-      saveLocal();
-      renderAll();
+    const p = rows[0]?.payload;
+    if (p) {
+      const cloudTime = Date.parse(p.updatedAt || 0) || 0;
+      const localTime = Date.parse(store.updatedAt || 0) || 0;
+      if (force || !hasLocalMutation || cloudTime > localTime) {
+        store = {
+          classes: Array.isArray(p.classes) ? p.classes : store.classes,
+          students: Array.isArray(p.students) ? p.students : [],
+          attendance: p.attendance && typeof p.attendance === "object" ? p.attendance : {},
+          smsPreviews: Array.isArray(p.smsPreviews) ? p.smsPreviews : [],
+          updatedAt: p.updatedAt || new Date().toISOString()
+        };
+        hasLocalMutation = false;
+        localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(store));
+        renderAll();
+      }
     }
     setSyncStatus("Cloud Synced");
   } catch {
@@ -85,10 +94,20 @@ async function pushToCloud() {
       body: JSON.stringify([{ id: STATE_ROW_ID, payload: store }])
     });
     if (!res.ok) throw new Error(res.status);
+    hasLocalMutation = false;
     setSyncStatus("Cloud Synced");
   } catch {
     setSyncStatus("Saved Locally");
   }
+}
+
+function startCloudAutoSync() {
+  if (cloudPollTimer) clearInterval(cloudPollTimer);
+  cloudPollTimer = setInterval(() => {
+    if (currentRole && document.visibilityState === "visible") {
+      pullFromCloud(false);
+    }
+  }, 30000);
 }
 
 function applyRolePermissions() {
@@ -111,7 +130,11 @@ function showLoginOrApp() {
   if (currentRole) {
     applyRolePermissions();
     renderAll();
-    pullFromCloud();
+    pullFromCloud(true);
+    startCloudAutoSync();
+  } else if (cloudPollTimer) {
+    clearInterval(cloudPollTimer);
+    cloudPollTimer = null;
   }
 }
 
@@ -718,6 +741,12 @@ function renderAll() {
   renderSmsPreviews();
   applyRolePermissions();
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (currentRole && document.visibilityState === "visible") {
+    pullFromCloud(false);
+  }
+});
 
 document.addEventListener("DOMContentLoaded", () => {
   setupAuth();
