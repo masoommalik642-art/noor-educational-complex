@@ -140,7 +140,8 @@ function setupAuth() {
   document.getElementById("logoutBtn")?.addEventListener("click", () => {
     sessionStorage.removeItem(SESSION_STORAGE_KEY);
     currentRole = null;
-    document.getElementById("loginPassword").value = "";
+    const pwdEl = document.getElementById("loginPassword");
+    if (pwdEl) pwdEl.value = "";
     showLoginOrApp();
   });
 }
@@ -234,7 +235,7 @@ window.restoreBackupJson = async (e) => {
     const parsed = JSON.parse(await file.text());
     const payload = parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
     if (!Array.isArray(payload.students) || typeof payload.attendance !== "object") {
-      return alert("Invalid backup JSON file.");
+      return alert("Invalid backup file.");
     }
     if (!confirm("Kya aap is backup file se mojooda records replace karna chahte hain?")) return;
     store = {
@@ -278,6 +279,7 @@ function renderBackupPanel(dateKey) {
     panel.id = "attendanceHistoryPanel";
     panel.className = "card";
     panel.style.margin = "14px 0";
+    panel.style.borderTop = "4px solid #e0a800";
     const summaryEl = document.getElementById("attendanceSummary");
     if (summaryEl && summaryEl.parentNode === host) {
       summaryEl.insertAdjacentElement("afterend", panel);
@@ -300,8 +302,8 @@ function renderBackupPanel(dateKey) {
           .join("")}</select>
         <button type="button" class="btn" onclick="exportAttendanceCsv('${activeDate}')">Date CSV</button>
         <button type="button" class="btn" onclick="exportAttendanceCsv()">All CSV</button>
-        <button type="button" class="btn primary" onclick="exportFullBackupJson()">JSON Backup</button>
-        <label class="btn admin-only" style="cursor:pointer;margin:0;">Restore JSON
+        <button type="button" class="btn primary" onclick="exportFullBackupJson()">Backup</button>
+        <label class="btn admin-only" style="cursor:pointer;margin:0;">Restore
           <input type="file" accept="application/json" style="display:none" onchange="restoreBackupJson(event)">
         </label>
       </div>
