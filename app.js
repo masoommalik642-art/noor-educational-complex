@@ -1,4 +1,4 @@
-const SIM_SMS_LINE = "0325-9982860";
+const SIM_SMS_LINE = "03124869273";
 const DB_STORAGE_KEY = "nec_classes_attendance_2026_v3";
 const SESSION_STORAGE_KEY = "nec_session_auth_2026_v1";
 
