@@ -5,31 +5,34 @@
 }
 
 :root {
-  --nec-navy-950: #0f2342;
-  --nec-navy-900: #163159;
-  --nec-navy-800: #1f4273;
-  --nec-gold-500: #c59b27;
-  --nec-gold-200: #f3e2ad;
-  --nec-gold-100: #fdf8e8;
-  --nec-red: #b91c1c;
-  --nec-red-dark: #991b1b;
-  --nec-green: #15803d;
-  --nec-green-soft: #ecfdf5;
+  --nec-navy-950: #0c3233;
+  --nec-navy-900: #124546;
+  --nec-navy-800: #1b5859;
+  --nec-gold-500: #c26d3a;
+  --nec-gold-200: #f3d5c2;
+  --nec-gold-100: #fdf1e9;
+  --nec-red: #b42318;
+  --nec-red-dark: #8e1b12;
+  --nec-green: #0f766e;
+  --nec-green-soft: #e6f6f4;
   --nec-red-soft: #fef2f2;
-  --nec-bg: #f4f6fa;
-  --nec-surface: #ffffff;
-  --nec-surface-soft: #f8fafc;
-  --nec-border: #e2e8f0;
-  --nec-text: #0f172a;
-  --nec-muted: #5b687a;
-  --nec-shadow: 0 4px 18px rgba(15, 35, 66, 0.05);
-  --nec-shadow-md: 0 12px 30px rgba(15, 35, 66, 0.09);
+  --nec-bg: #f5f2eb;
+  --nec-surface: #fffdf9;
+  --nec-surface-soft: #faf7f0;
+  --nec-border: #e3dccd;
+  --nec-text: #1c2423;
+  --nec-muted: #5d6a68;
+  --nec-shadow: 0 6px 20px rgba(12, 50, 51, 0.05);
+  --nec-shadow-md: 0 14px 34px rgba(12, 50, 51, 0.1);
 }
 
 body {
   margin: 0;
-  font-family: "Inter", "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
-  background: var(--nec-bg);
+  font-family: "Plus Jakarta Sans", "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  background:
+    radial-gradient(circle at 92% 6%, rgba(194, 109, 58, 0.08), transparent 34%),
+    radial-gradient(circle at 8% 18%, rgba(18, 69, 70, 0.07), transparent 38%),
+    var(--nec-bg);
   color: var(--nec-text);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -37,15 +40,15 @@ body {
 
 /* Topbar & Executive Header */
 .topbar {
-  background: linear-gradient(120deg, var(--nec-navy-950) 0%, var(--nec-navy-800) 100%);
-  color: #ffffff;
+  background: linear-gradient(115deg, var(--nec-navy-950) 0%, var(--nec-navy-800) 100%);
+  color: #fffdf9;
   padding: 16px 26px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 3px solid var(--nec-gold-500);
   box-shadow: var(--nec-shadow-md);
 }
 
@@ -60,8 +63,8 @@ body {
   height: 44px;
   border-radius: 12px;
   object-fit: cover;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(243, 226, 173, 0.45);
+  background: rgba(255, 253, 249, 0.14);
+  border: 1px solid var(--nec-gold-200);
 }
 
 .brand h1 {
@@ -72,7 +75,7 @@ body {
 }
 
 .brand small {
-  color: #dbeafe;
+  color: #d9eceb;
   font-size: 12px;
 }
 
@@ -88,9 +91,9 @@ body {
   font-weight: 700;
   padding: 6px 13px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #f8fafc;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 253, 249, 0.14);
+  color: #fffdf9;
+  border: 1px solid rgba(255, 253, 249, 0.25);
 }
 
 /* Navigation Tabs */
@@ -104,17 +107,17 @@ body {
 }
 
 .tab-btn {
-  border: none;
-  border-bottom: 2px solid transparent;
+  border: 1px solid transparent;
+  border-bottom: none;
   background: transparent;
   padding: 11px 18px;
   font-size: 13.5px;
   font-weight: 700;
   color: var(--nec-muted);
   cursor: pointer;
-  border-radius: 10px 10px 0 0;
+  border-radius: 12px 12px 0 0;
   white-space: nowrap;
-  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  transition: all 0.16s ease;
 }
 
 .tab-btn:hover {
@@ -125,7 +128,8 @@ body {
 .tab-btn.active {
   background: var(--nec-bg);
   color: var(--nec-navy-950);
-  border-bottom-color: var(--nec-gold-500);
+  border-color: var(--nec-border);
+  box-shadow: inset 0 3px 0 var(--nec-gold-500);
 }
 
 /* Layout Container & Panels */
@@ -187,18 +191,19 @@ input,
 select {
   padding: 10px 12px;
   border: 1px solid var(--nec-border);
-  border-radius: 10px;
+  border-radius: 11px;
   font-size: 14px;
-  background: var(--nec-surface);
+  background: var(--nec-surface-soft);
   color: var(--nec-text);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 
 input:focus,
 select:focus {
   outline: none;
+  background: var(--nec-surface);
   border-color: var(--nec-navy-800);
-  box-shadow: 0 0 0 3px rgba(31, 66, 115, 0.12);
+  box-shadow: 0 0 0 3px rgba(18, 69, 70, 0.14);
 }
 
 /* Forms */
@@ -222,9 +227,9 @@ select:focus {
 .btn {
   border: 1px solid var(--nec-border);
   background: var(--nec-surface);
-  color: var(--nec-navy-900);
+  color: var(--nec-navy-950);
   padding: 9px 14px;
-  border-radius: 10px;
+  border-radius: 11px;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -233,12 +238,12 @@ select:focus {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+  transition: all 0.15s ease;
 }
 
 .btn:hover {
-  background: var(--nec-surface-soft);
-  border-color: #cbd5e1;
+  background: var(--nec-gold-100);
+  border-color: var(--nec-gold-200);
 }
 
 .btn:active {
@@ -248,11 +253,13 @@ select:focus {
 .btn.primary {
   background: var(--nec-navy-900);
   border-color: var(--nec-navy-900);
-  color: #ffffff;
+  color: #fffdf9;
 }
 
 .btn.primary:hover {
-  background: var(--nec-navy-950);
+  background: var(--nec-gold-500);
+  border-color: var(--nec-gold-500);
+  color: #fffdf9;
 }
 
 .btn.danger {
@@ -270,6 +277,7 @@ select:focus {
 .row-card {
   background: var(--nec-surface);
   border: 1px solid var(--nec-border);
+  border-left: 4px solid var(--nec-navy-800);
   border-radius: 16px;
   padding: 15px 18px;
   margin-bottom: 12px;
@@ -279,11 +287,11 @@ select:focus {
   justify-content: space-between;
   gap: 12px;
   box-shadow: var(--nec-shadow);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 .row-card:hover {
-  border-color: #cbd5e1;
+  transform: translateY(-1px);
   box-shadow: var(--nec-shadow-md);
 }
 
